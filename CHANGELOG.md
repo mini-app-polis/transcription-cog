@@ -1,3 +1,16 @@
+# [2.26.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.25.12...v2.26.0) (2026-12-02)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.14.4 ([1977762](https://github.com/mini-app-polis/transcription-cog/commit/19777625632aa42bcc51fc52745c42e312961d82))
+* **deps:** bump the minor-and-patch group with 5 updates ([d5a987b](https://github.com/mini-app-polis/transcription-cog/commit/d5a987bfc020753ef893e54f922c9d559947a1de))
+
+
+### Features
+
+* **ci:** call the canonical pipeline's pipeline.yml as a thin caller, deploying the Lambda in the production environment ([4756760](https://github.com/mini-app-polis/transcription-cog/commit/47567608edc4142571883b3adb59cdf1232fd2c1))
+
 ## [2.25.12](https://github.com/mini-app-polis/transcription-cog/compare/v2.25.11...v2.25.12) (2026-11-23)
 
 
