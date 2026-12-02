@@ -108,8 +108,12 @@ worker loads them and when a change takes effect.
 ## Deployment
 
 A Lambda function behind an SQS queue, both declared in [`mini-app-polis/infra`](https://github.com/mini-app-polis/infra).
-CI's `deploy` job ships the code of each release through the shared
-`lambda-deploy.yml`; Terraform owns the function's configuration. Secrets are
+CI is the canonical pipeline from `mini-app-polis/.github`
+(`.github/workflows/ci.yml`): every commit is tested and built into one
+Lambda zip, and on `main` that zip is released, deployed to the function in
+the `production` environment and verified; on `dev` a commit is tested and
+built, and deploy and verify skip development, which has no function.
+Terraform owns the function's configuration. Secrets are
 synced from Doppler to SSM Parameter Store and loaded by the worker at cold
 start (`mini_app_polis.ssm_secrets`); which ones, by name, is declared in
 `mini-app-polis/infra`.
