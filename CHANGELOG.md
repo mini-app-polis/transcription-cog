@@ -1,3 +1,17 @@
+## [2.26.1](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.0...v2.26.1) (2026-12-07)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.14.5 ([6fdab8a](https://github.com/mini-app-polis/transcription-cog/commit/6fdab8ad9532716812b166661f52f6966014bdca))
+* **deps:** bump miniapppolis-common-utils to 9.15.0 ([3588fd5](https://github.com/mini-app-polis/transcription-cog/commit/3588fd53f796e21b640c1c9931cee734a243a69d))
+* **deps:** bump miniapppolis-common-utils to 9.15.1 ([2e8ce49](https://github.com/mini-app-polis/transcription-cog/commit/2e8ce49bd44f92cf04e50061155d256481a0137c))
+* **deps:** bump miniapppolis-common-utils to 9.16.0 ([a2a14f7](https://github.com/mini-app-polis/transcription-cog/commit/a2a14f74d9f1f78ea5e9f5f30d746d08e73f5bfa))
+* **deps:** bump miniapppolis-common-utils to 9.16.1 ([7a02f22](https://github.com/mini-app-polis/transcription-cog/commit/7a02f22ce279af4bc2ccbb5fc0ffebb9b77f0afb))
+* **deps:** bump sentry-sdk from 2.75.0 to 3.0.1 in the majors group ([b05e5d7](https://github.com/mini-app-polis/transcription-cog/commit/b05e5d7f6f0e45c110c9074ca4d29c367308c5c3))
+* **deps:** bump the minor-and-patch group with 3 updates ([8bd8b7d](https://github.com/mini-app-polis/transcription-cog/commit/8bd8b7ddd86f2316ad59e79bdc484ea563de793c))
+* **deps:** patch vulnerable dependencies (filelock) ([19ed321](https://github.com/mini-app-polis/transcription-cog/commit/19ed321b08a52991d14ed4622bc960f1eb58bcc0))
+
 # [2.26.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.25.12...v2.26.0) (2026-12-02)
 
 
