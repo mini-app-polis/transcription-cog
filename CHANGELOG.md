@@ -1,3 +1,13 @@
+## [2.26.4](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.3...v2.26.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.17.4 ([e41a8d8](https://github.com/mini-app-polis/transcription-cog/commit/e41a8d850649915c73b6d99f7e60caf9f3f30cd2))
+* **deps:** bump miniapppolis-common-utils to 9.17.5 ([92db1e0](https://github.com/mini-app-polis/transcription-cog/commit/92db1e00937c0bcd1a757643465870e6f336c789))
+* **deps:** bump miniapppolis-common-utils to 9.18.0 ([772e63d](https://github.com/mini-app-polis/transcription-cog/commit/772e63db08b4f8dd8c4a97df2f2f76574227b8ed))
+* **voicenotes:** stop sending free-form labels on voice-note tasks ([2c03338](https://github.com/mini-app-polis/transcription-cog/commit/2c033380d1ed4d6b055c4ded8e0f2181083f868f))
+
 ## [2.26.3](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.2...v2.26.3) (2026-12-10)
 
 
