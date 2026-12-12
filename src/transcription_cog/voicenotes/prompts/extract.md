@@ -157,45 +157,6 @@ Return a JSON object with these fields:
                 manually. Time-related detail still belongs in
                 ``when`` regardless of whether due_date is set.
 
-  - "labels": Array of 0–3 short, lowercase, kebab-case strings that
-              categorize the task — purely informational tags the
-              user can filter on. Open vocabulary: pick whatever
-              fits. Aim for short, reusable, single-word or
-              hyphenated phrases.
-
-              Guidance:
-                * Prefer existing common words a user might use to
-                  filter ("errand", "follow-up", "idea", "code",
-                  "admin", "read", "meeting"). Don't invent novel
-                  multi-word phrases when a common word works.
-                * No more than 3 labels per task. Fewer is better
-                  if fewer fit.
-                * Empty array if nothing fits or
-                  ``needs_review`` is true.
-                * Lowercase, kebab-case (e.g., ``"follow-up"``,
-                  not ``"Follow Up"``).
-
-              Examples:
-
-                Transcript: "remind me to send the floor trials
-                             report to Mark"
-                → ["follow-up"]
-
-                Transcript: "I should pick up bread and milk on the
-                             way home"
-                → ["errand"]
-
-                Transcript: "Idea — add a quickstart section to the
-                             README"
-                → ["idea", "code"]
-
-                Transcript: "Pay the credit card bill"
-                → ["admin"]
-
-                Transcript: "Refactor the notification queue — the
-                             retry logic is causing duplicate emails"
-                → ["code"]
-
   - "needs_review": true if ANY of the following:
 
                      - The transcript is empty or contains only
@@ -209,7 +170,7 @@ Return a JSON object with these fields:
                     ``"Voice note needs review"`` and ``description``
                     to ``"Voice note flagged for review."``. Leave
                     ``where``, ``who``, ``when``, and ``due_date`` as
-                    null, and ``labels`` as ``[]``.
+                    null.
 
                     Otherwise false.
 

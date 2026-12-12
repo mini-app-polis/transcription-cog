@@ -238,7 +238,8 @@ class TestIngestHappyPath:
         assert request.source == "voicenote"
         assert request.external_id == "voicenote.drive-abc"
         assert request.draft.title == "Send floor trials report to Mark"
-        assert request.draft.labels == ["follow-up"]
+        # The extraction suggested "follow-up"; no free-form label is filed.
+        assert request.draft.labels == []
         stub_clients.drive.move_file.assert_called_once()
 
         # One report, naming the task it requested.

@@ -92,54 +92,13 @@ class TestExtractedTask:
 
 
 class TestExtractedTaskLabels:
-    """Validator behavior for the open-vocabulary `labels` field."""
+    """The extraction carries no free-form labels."""
 
-    def test_labels_default_empty(self):
-        """Omitting labels yields an empty list (not None)."""
-        task = ExtractedTask(title="t", description="d")
-        assert task.labels == []
+    def test_no_labels_field(self):
+        assert "labels" not in ExtractedTask.model_fields
 
-    def test_labels_lowercased_and_kebab_cased(self):
-        """Mixed-case multi-word strings are normalized to lower-kebab."""
-        task = ExtractedTask(
-            title="t",
-            description="d",
-            labels=["Follow Up", "ERRAND"],
+    def test_labels_in_model_output_are_ignored(self):
+        task = ExtractedTask.model_validate(
+            {"title": "t", "description": "d", "labels": ["code", "idea"]}
         )
-        assert task.labels == ["follow-up", "errand"]
-
-    def test_labels_deduped_preserving_order(self):
-        """Duplicates are removed; first occurrence wins."""
-        task = ExtractedTask(
-            title="t",
-            description="d",
-            labels=["code", "Code", "code"],
-        )
-        assert task.labels == ["code"]
-
-    def test_labels_capped_at_three(self):
-        """No more than 3 labels survive — guards against label sprawl."""
-        task = ExtractedTask(
-            title="t",
-            description="d",
-            labels=["a", "b", "c", "d", "e"],
-        )
-        assert task.labels == ["a", "b", "c"]
-
-    def test_labels_drops_empty_and_whitespace(self):
-        """Empty and whitespace-only entries are dropped before deduping."""
-        task = ExtractedTask(
-            title="t",
-            description="d",
-            labels=["", "  ", "errand"],
-        )
-        assert task.labels == ["errand"]
-
-    def test_labels_none_becomes_empty(self):
-        """``None`` (or anything not a list) coerces to ``[]``.
-
-        Claude can occasionally return ``null`` for the ``labels``
-        field; we accept it gracefully rather than failing parse.
-        """
-        task = ExtractedTask(title="t", description="d", labels=None)
-        assert task.labels == []
+        assert not hasattr(task, "labels")
