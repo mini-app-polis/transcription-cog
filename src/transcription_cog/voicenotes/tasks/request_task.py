@@ -52,7 +52,6 @@ DRIVE_FILE_VIEW_URL_TEMPLATE = "https://drive.google.com/file/d/{drive_file_id}/
 # draft is cut to fit instead.
 _TITLE_MAX = 500
 _TEXT_MAX = 20_000
-_LABEL_MAX = 50
 
 # Human labels for the extracted fields that become sections. The model's
 # own names (who/when) stay internal; these are what the task shows.
@@ -111,7 +110,6 @@ def draft_for(extracted: ExtractedTask, drive_file_id: str) -> TaskDraft:
         body=_cut(extracted.description, _TEXT_MAX) if extracted.description else None,
         sections=sections,
         links=[TaskLink(text="Listen", url=audio_url(drive_file_id))],
-        labels=[label[:_LABEL_MAX] for label in extracted.labels],
         needs_review=extracted.needs_review,
         due_on=_today(),
     )
