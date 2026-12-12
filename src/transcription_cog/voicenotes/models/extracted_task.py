@@ -89,20 +89,6 @@ class ExtractedTask(BaseModel):
             "dates from soft language."
         ),
     )
-    labels: list[str] = Field(
-        default_factory=list,
-        description=(
-            "Suggested tag names — open vocabulary, 0-3 short "
-            "kebab-case strings that categorize the task. Claude picks "
-            "freely; the validator normalizes (lowercase, kebab-case, "
-            "dedupe) and caps at 3. The cap earns its keep on Asana, "
-            "where a tag is a real workspace object rather than a free "
-            "string, so every distinct name Claude invents becomes "
-            "something that exists and has to be looked at. Empty when "
-            "``needs_review=True`` so review tasks don't accumulate "
-            "ad-hoc tags."
-        ),
-    )
     needs_review: bool = Field(
         default=False,
         description=(
@@ -143,39 +129,3 @@ class ExtractedTask(BaseModel):
             return None
         stripped = v.strip()
         return stripped or None
-
-    @field_validator("labels", mode="before")
-    @classmethod
-    def _normalize_labels(cls, v: object) -> list[str]:
-        """Normalize Claude's free-form labels into a tidy short list.
-
-        Rules applied here so a single source of truth holds:
-          - ``None`` → empty list (Claude can return null when no
-            labels make sense).
-          - Strip whitespace.
-          - Lowercase.
-          - Replace internal whitespace with a single hyphen so
-            ``"follow up"`` becomes ``"follow-up"``.
-          - Drop empty strings.
-          - Dedupe while preserving order (first occurrence wins).
-          - Cap at 3 — keeps inbox tidy and reins in label sprawl
-            from a model that's left to its own devices on
-            vocabulary.
-        """
-        if v is None:
-            return []
-        if not isinstance(v, list):
-            return []
-        seen: set[str] = set()
-        out: list[str] = []
-        for item in v:
-            if not isinstance(item, str):
-                continue
-            normalized = "-".join(item.strip().lower().split())
-            if not normalized or normalized in seen:
-                continue
-            seen.add(normalized)
-            out.append(normalized)
-            if len(out) >= 3:
-                break
-        return out

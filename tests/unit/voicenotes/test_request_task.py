@@ -30,7 +30,7 @@ def _note(**overrides) -> ExtractedTask:
         "where": "dance",
         "who": "Mark",
         "when": "before Friday",
-        "labels": ["follow-up"],
+        "labels": ["code", "idea"],
     }
     base.update(overrides)
     return ExtractedTask(**base)
@@ -65,7 +65,8 @@ class TestDraft:
         assert [(x.text, x.url) for x in draft.links] == [
             ("Listen", "https://drive.google.com/file/d/drive-1/view")
         ]
-        assert draft.labels == ["follow-up"]
+        # Suggested labels in the model output never reach the task.
+        assert draft.labels == []
         assert draft.needs_review is False
 
     def test_absent_fields_leave_no_section(self) -> None:
@@ -78,18 +79,17 @@ class TestDraft:
         assert draft.due_on == _fixed_today
 
     def test_a_blank_title_is_sent_for_the_task_manager_to_name(self) -> None:
-        draft = draft_for(_note(title="   ", needs_review=True, labels=[]), "drive-1")
+        draft = draft_for(_note(title="   ", needs_review=True), "drive-1")
         assert draft.title == ""
         assert draft.needs_review is True
 
     def test_long_model_output_is_cut_to_fit_rather_than_refused(self) -> None:
         draft = draft_for(
-            _note(title="t" * 900, description="d" * 30_000, labels=["x" * 80]),
+            _note(title="t" * 900, description="d" * 30_000),
             "drive-1",
         )
         assert len(draft.title) == 500
         assert len(draft.body or "") == 20_000
-        assert draft.labels == ["x" * 50]
 
     def test_the_audio_link_is_the_drive_viewer(self) -> None:
         assert audio_url("abc") == "https://drive.google.com/file/d/abc/view"
