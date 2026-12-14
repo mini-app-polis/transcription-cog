@@ -1,3 +1,12 @@
+## [2.26.5](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.4...v2.26.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.18.1 ([61aa2bc](https://github.com/mini-app-polis/transcription-cog/commit/61aa2bc190673394b0f676b4d4ac8702d2390472))
+* **deps:** bump miniapppolis-common-utils to 9.19.0 ([164369b](https://github.com/mini-app-polis/transcription-cog/commit/164369ba90b5db11981cc744527d774a23ace45f))
+* **deps:** bump the minor-and-patch group with 6 updates ([0f97e08](https://github.com/mini-app-polis/transcription-cog/commit/0f97e08226e716ad31961b99670e9b31797ce8cd))
+
 ## [2.26.4](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.3...v2.26.4) (2026-12-12)
 
 
