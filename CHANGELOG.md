@@ -1,3 +1,10 @@
+## [2.28.1](https://github.com/mini-app-polis/transcription-cog/compare/v2.28.0...v2.28.1) (2026-12-16)
+
+
+### Bug Fixes
+
+* date Plaud Routine emails by a date anywhere in the subject ([e6fceaa](https://github.com/mini-app-polis/transcription-cog/commit/e6fceaaa6b8f8654754e5a14ca2f5f8edc17160b))
+
 # [2.28.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.27.0...v2.28.0) (2026-12-16)
 
 
