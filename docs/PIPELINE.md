@@ -95,6 +95,12 @@ invocation is asynchronous and retried on failure, so an email arriving a
 second time is not written again while its file is in the input,
 not-a-lesson or processed folder, whatever it has been renamed to.
 
+Each email also gets an `email-intake` run report under its SES message
+id, like a flow run: the file written, the reason an email was refused, or
+the failure SES retries. A second delivery of an email already written is
+reported quietly. The file it writes is then reported again by the
+`process-transcript` run watcher-cog starts for it.
+
 ## Trigger
 
 `watcher-cog` detects new and modified files in `NOTES_INPUT_FOLDER_ID` and
