@@ -1,3 +1,10 @@
+# [2.27.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.6...v2.27.0) (2026-12-16)
+
+
+### Features
+
+* take emailed Plaud transcripts through SES and set aside files that are not lessons ([05586f2](https://github.com/mini-app-polis/transcription-cog/commit/05586f23420ec6fe9fe31c12f66f01867ace1137))
+
 ## [2.26.6](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.5...v2.26.6) (2026-12-16)
 
 
