@@ -43,6 +43,20 @@ class WcsSettings(BaseSettings):
         default="",
         description="Drive folder processed transcripts are archived to. Required.",
     )
+    notes_not_lessons_folder_id: str = Field(
+        default="",
+        description=(
+            "Drive folder a file whose name is not a lesson's is moved to. "
+            "Unset: such a file is left in the input folder and reported."
+        ),
+    )
+    plaud_intake_bucket: str = Field(
+        default="",
+        description=(
+            "S3 bucket SES stores each emailed Plaud transcript in. Read only "
+            "by the email intake; required there."
+        ),
+    )
     llm_provider: str = Field(
         default="anthropic",
         description="The extraction's provider: anthropic or openai.",
@@ -86,6 +100,9 @@ class Config:
     #: the garbled-or-empty-recording case the transcript floor guards
     #: against does not apply. It still refuses an empty file.
     min_note_chars: int = 20
+    #: Where a file whose name is not a lesson's goes, unprocessed. Empty:
+    #: it stays in the input folder and the run reports it.
+    notes_not_lessons_folder_id: str = ""
 
     @property
     def default_models(self) -> dict[str, str]:
@@ -124,4 +141,5 @@ def load_config() -> Config:
         logging_level=env.logging_level,
         min_transcript_chars=env.min_transcript_chars,
         min_note_chars=env.min_note_chars,
+        notes_not_lessons_folder_id=env.notes_not_lessons_folder_id,
     )

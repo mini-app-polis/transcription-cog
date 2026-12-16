@@ -3,9 +3,13 @@
 ## Where this cog fits in the ecosystem
 
 ```
-Plaud AI / other source
-        │
-        ▼ (manual drop)
+Plaud AutoFlow email                      other sources
+        │                                        │
+        ▼ SES (address and bucket in             │ (manual drop)
+          mini-app-polis/infra) → S3 → this       │
+          cog's email intake (email_intake.py)   │
+        │                                        │
+        ▼                                        ▼
 Google Drive — input folder (NOTES_INPUT_FOLDER_ID)
         │
         ▼ (1-minute poll)
@@ -21,8 +25,11 @@ transcription-cog  ◄─── THIS COG (Lambda)
         │
         ├─► api-kaianolevine-com  POST /v1/wcs/sources      →  wcs_sources + wcs_source_extractions
         │
-        └─► Google Drive — processed folder (NOTES_PROCESSED_FOLDER_ID)
-                                              (original file archived here)
+        ├─► Google Drive — processed folder (NOTES_PROCESSED_FOLDER_ID)
+        │                                     (original file archived here)
+        │
+        └─► Google Drive — not-a-lesson folder (NOTES_NOT_LESSONS_FOLDER_ID)
+                                              (a name that is not a lesson's, unprocessed)
 
 wcs.kaianolevine.com  ◄─── reads from api-kaianolevine-com /v1/wcs/notes
 ```
@@ -33,7 +40,10 @@ wcs.kaianolevine.com  ◄─── reads from api-kaianolevine-com /v1/wcs/notes
    for the same file archived it; nothing to do.
 1. **Validate** — supported MIME type, and the filename convention
    (`YYYY-MM-DD [instructors] > [students or organization][ - Topic].ext`);
-   a file that fails either is left in the input folder
+   a file of an unsupported type is left in the input folder. A file whose
+   name is not a lesson's is moved, unprocessed, to the not-a-lesson folder
+   (NOTES_NOT_LESSONS_FOLDER_ID), and the run names it; with that folder
+   unset it is left in the input folder and reported as an invalid filename
 2. **Read transcript** — fetch raw text from Drive (Google Doc or .txt)
 3. **Guard: length** — skip if below MIN_TRANSCRIPT_CHARS (default 200), or MIN_NOTE_CHARS (default 20) for an authored note
 
@@ -56,6 +66,26 @@ wcs.kaianolevine.com  ◄─── reads from api-kaianolevine-com /v1/wcs/notes
 5. **Call LLM** — send transcript through structured prompt, get JSON extraction validated against `EXTRACTION_SCHEMA`
 6. **Store source** — POST to `/v1/wcs/sources`, get `source_id`; the API writes the source and its active extraction and runs `compose_source`
 7. **Archive** — move original Drive file to processed folder
+
+## Emailed Plaud transcripts
+
+Plaud's AutoFlow emails each finished recording's transcript to the address
+mini-app-polis/infra declares. SES stores the email in an S3 bucket
+(PLAUD_INTAKE_BUCKET) under its SES message id and invokes this cog's
+function with an `aws:ses` event, which `worker.lambda_handler` hands to
+`email_intake.handle_ses_event` instead of the queue handling.
+
+The intake accepts mail only from `no-reply@plaud.ai` that SES found to pass
+SPF and DKIM, and writes its `transcript.txt` attachment (read as UTF-8:
+Plaud declares no charset) into the input folder as
+`YYYY-MM-DD <Plaud's title>.txt`. That is never a lesson's name, so the flow
+sets it aside in the not-a-lesson folder. To process a lesson, rename it
+there to the convention and move it back to the input folder.
+
+Each file carries the SES message id as a Drive app property. SES's
+invocation is asynchronous and retried on failure, so an email arriving a
+second time is not written again while its file is in the input,
+not-a-lesson or processed folder, whatever it has been renamed to.
 
 ## Trigger
 

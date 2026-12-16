@@ -1,5 +1,9 @@
 """The Lambda entrypoint: one queue message in, one run out.
 
+(One other caller: SES, invoking with an emailed Plaud transcript. That
+event is handed to :mod:`transcription_cog.email_intake` before any of the
+queue handling below; see :func:`lambda_handler`.)
+
 transcription-cog runs on Lambda behind its own FIFO queue, declared in
 mini-app-polis/infra: AWS polls the queue and invokes :func:`lambda_handler`, so nothing of ours stays awake between
 recordings.
@@ -59,6 +63,7 @@ from mini_app_polis.lambda_worker import (
 )
 from mini_app_polis.sentry import init_sentry
 
+from transcription_cog import email_intake
 from transcription_cog._pipeline_eval import post_run_finding
 from transcription_cog.config import WcsSettings
 from transcription_cog.flow import process_note, process_transcript
@@ -248,6 +253,14 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     at every size, and ``ReportBatchItemFailures`` on the mapping is what
     makes this return shape mean something.
     """
+    # An emailed Plaud transcript, not a queue batch: SES invokes
+    # asynchronously, so this returns nothing it reads, and a failure
+    # raises for Lambda to retry the invocation.
+    if email_intake.is_ses_event(event):
+        load_secrets(refresh=True)
+        results = email_intake.handle_ses_event(event)
+        return {"email_intake": results}
+
     # Settings first: a warm container would otherwise run on what it read
     # at cold start, and a credential rotated in Doppler would keep failing
     # until the next one. Without its settings nothing can run, so every

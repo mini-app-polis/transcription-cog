@@ -98,3 +98,20 @@ def test_empty_optional_settings_use_their_defaults(
     assert settings.archive_retention_days == 7
     assert settings.claude_model == "claude-sonnet-4-6"
     assert settings.whisper_model == "whisper-1"
+
+
+def test_the_not_a_lesson_folder_is_optional(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Unset, a file that is not a lesson stays where it is, as before."""
+    monkeypatch.setenv("NOTES_INPUT_FOLDER_ID", "input-folder")
+    monkeypatch.setenv("NOTES_PROCESSED_FOLDER_ID", "processed-folder")
+    monkeypatch.delenv("NOTES_NOT_LESSONS_FOLDER_ID", raising=False)
+
+    assert load_config().notes_not_lessons_folder_id == ""
+
+
+def test_the_not_a_lesson_folder_is_read(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("NOTES_INPUT_FOLDER_ID", "input-folder")
+    monkeypatch.setenv("NOTES_PROCESSED_FOLDER_ID", "processed-folder")
+    monkeypatch.setenv("NOTES_NOT_LESSONS_FOLDER_ID", "not-lessons")
+
+    assert load_config().notes_not_lessons_folder_id == "not-lessons"

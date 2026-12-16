@@ -1,8 +1,8 @@
 """Google Drive helpers for transcription-cog.
 
 Thin wrappers around mini_app_polis.google.GoogleAPI that handle the
-specific operations this cog needs: reading transcript text and archiving
-processed files.
+specific operations this cog needs: reading transcript text, archiving
+processed files, and setting aside files that are not lessons.
 """
 
 from __future__ import annotations
@@ -82,6 +82,29 @@ def archive_file(
         processed_folder_id:  Destination folder ID.
         name:                 File name (for logging only).
     """
+    _move_once(g, file_id, processed_folder_id, name, what="processed file")
+
+
+def set_aside_file(g: GoogleAPI, file_id: str, folder_id: str, name: str) -> None:
+    """Move a file whose name is not a lesson's out of the input folder.
+
+    Unprocessed, and never deleted: the owner renames a lesson there and
+    moves it back to the input folder, which processes it. Idempotent in
+    the same way as :func:`archive_file`.
+
+    Args:
+        g:          Authenticated GoogleAPI instance.
+        file_id:    Drive file ID to move.
+        folder_id:  The not-a-lesson folder's ID.
+        name:       File name (for logging only).
+    """
+    _move_once(g, file_id, folder_id, name, what="file that is not a lesson")
+
+
+def _move_once(
+    g: GoogleAPI, file_id: str, folder_id: str, name: str, *, what: str
+) -> None:
+    """Move a file into ``folder_id`` unless it is already there."""
     try:
         meta = g.drive.service.files().get(fileId=file_id, fields="parents").execute()
         current_parents = meta.get("parents", []) or []
@@ -98,12 +121,12 @@ def archive_file(
         )
         current_parents = []
 
-    if processed_folder_id in current_parents:
+    if folder_id in current_parents:
         LOG.info(
             log.with_log_prefix(
                 log.LOG_SUCCESS,
-                f"Already archived: {name} "
-                f"(file_id={file_id}, parent={processed_folder_id}). "
+                f"Already moved: {name} "
+                f"(file_id={file_id}, parent={folder_id}). "
                 "Skipping move.",
             )
         )
@@ -112,10 +135,10 @@ def archive_file(
     LOG.info(
         log.with_log_prefix(
             log.LOG_SUCCESS,
-            f"Archiving processed file: {name} → {processed_folder_id}",
+            f"Moving {what}: {name} → {folder_id}",
         )
     )
-    g.drive.move_file(file_id, new_parent_id=processed_folder_id)
+    g.drive.move_file(file_id, new_parent_id=folder_id)
 
 
 def infer_source_type(filename: str) -> str:
