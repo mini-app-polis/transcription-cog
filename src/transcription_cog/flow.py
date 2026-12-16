@@ -54,6 +54,7 @@ from jsonschema import ValidationError, validate
 from mini_app_polis import logger as log
 from mini_app_polis.api import KaianoApiClient
 from mini_app_polis.api.contract import (
+    TranscriptionClaimRelease,
     WcsExtractionRawOutput,
     WcsSourceCreate,
     WcsTranscriptCreate,
@@ -265,6 +266,32 @@ def task_store_source(
     return str(response.id)
 
 
+def _release_claim(api: KaianoApiClient, drive_file_id: str, report, logger) -> None:
+    """Give back the API's claim on a file this run moved out of the inbox.
+
+    watcher asks for every file in the input folder each minute, and the API
+    claims a file for hours so the repeats are one job. Once the file has
+    left, the claim guards nothing; held, it would make a file moved back
+    in (a set-aside transcript renamed as a lesson) wait out the window.
+    A failure here is named and not raised: the file's work is done, and
+    the claim still expires on its own.
+    """
+    try:
+        api.release_transcription_claim(
+            TranscriptionClaimRelease(
+                mode="wcs-transcripts", drive_file_id=drive_file_id
+            )
+        )
+    except Exception as exc:  # noqa: BLE001 — the run's work is already done
+        logger.warning(
+            log.with_log_prefix(
+                log.LOG_WARNING,
+                f"Could not release the claim on {drive_file_id}: {exc}",
+            )
+        )
+        report.notice("claim_not_released", f"{drive_file_id} ({exc})")
+
+
 def task_archive_file(
     g: GoogleAPI,
     file_id: str,
@@ -470,6 +497,10 @@ def process_transcript(drive_file_id: str, *, run_id: str | None = None) -> dict
                 )
             )
             raise
+
+        if result.get("reason") == "not_a_lesson" or not result.get("skipped"):
+            # The file has left the input folder, set aside or archived.
+            _release_claim(api, drive_file_id, report, logger)
 
         if result.get("reason") == "not_a_lesson":
             # Set aside on purpose, not dropped: named but never a WARN, so

@@ -284,6 +284,13 @@ def test_plauds_name_is_set_aside_and_a_renamed_lesson_is_processed(
 
     boundary.api.create_wcs_transcript.assert_called_once()
     assert file_id in boundary.drive.folders[PROCESSED]
+    # Each move out of the input folder gave the file's claim back, so the
+    # move back in was new work rather than a wait for the claim's window.
+    released = [
+        c.args[0].drive_file_id
+        for c in boundary.api.release_transcription_claim.call_args_list
+    ]
+    assert released == [file_id, file_id]
 
 
 def test_a_routines_email_from_the_owner_lands_dated_by_its_recording(

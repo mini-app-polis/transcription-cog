@@ -111,6 +111,13 @@ the file id and the queue message id as the run id. watcher asks again every
 minute while a file is still in the folder; the API's dispatch claims make the
 repeats one job.
 
+Once a run has moved the file out of the input folder, archived or set aside,
+it gives the claim back (`POST /v1/transcription/runs/claims/release`). So a
+file moved back in, such as a set-aside transcript renamed as a lesson, is
+processed on watcher's next tick instead of waiting out the claim's window.
+A release that fails is named in the run report and does not fail the run;
+the claim then expires on its own.
+
 A run that fails reports itself and raises; the queue redelivers it after
 the visibility timeout and dead-letters it after three receives.
 
