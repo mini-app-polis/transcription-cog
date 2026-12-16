@@ -19,7 +19,13 @@ One message is one file:
 API enqueues it. A `wcs-note` message is enqueued by the API itself when a
 note is written on the site (`POST /v1/wcs/wiki/admin/notes`): it carries the
 note's text and names no file, and takes the same path as an authored note
-from Drive. The `voicenotes` mode runs the retention sweep after every
+from Drive.
+
+The same function also takes one call that is not a queue message: SES
+invoking it with an emailed Plaud transcript (`email_intake.py`), which it
+writes into `NOTES_INPUT_FOLDER_ID` under Plaud's title. A name that is not
+a lesson's is set aside, unprocessed, in `NOTES_NOT_LESSONS_FOLDER_ID`; see
+[docs/PIPELINE.md](docs/PIPELINE.md#emailed-plaud-transcripts). The `voicenotes` mode runs the retention sweep after every
 note, so `voicenotes-cleanup` (which names no file) is for an operator's
 manual sweep only. One file per job rather than a folder sweep, because a
 sweep outlives Lambda's 900-second ceiling; see
@@ -161,9 +167,10 @@ src/transcription_cog/
   config.py         pydantic-settings WcsSettings and typed Config (WCS pipeline)
   schema.py         LLM JSON schema for structured notes output
   prompt.py         LLM system + user message builder
-  drive.py          Google Drive read + archive helpers (WCS pipeline)
+  drive.py          Google Drive read, archive and set-aside helpers (WCS pipeline)
+  email_intake.py   emailed Plaud transcripts: SES → S3 → the input folder
   flow.py           process_transcript — one WCS transcript file
-  worker.py         Lambda entrypoint: one queue message, one run
+  worker.py         Lambda entrypoint: one queue message, one run (or an SES email)
   voicenotes/       voice sticky-note sub-pipeline (merged from voicenotes-cog)
     _shared.py
     config.py       pydantic-settings Settings (voicenotes-specific env)
@@ -175,6 +182,7 @@ src/transcription_cog/
 
 tests/
   conftest.py                env bootstrap
+  fixtures/                  plaud_autoflow.eml, a stand-in AutoFlow email
   voicenotes_fixtures.py     shared voicenotes fixtures
   unit/
     transcription_cog/       WCS pipeline tests

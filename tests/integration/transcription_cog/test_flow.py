@@ -179,6 +179,45 @@ def test_invalid_filename_is_skipped_and_reported(harness: _Harness) -> None:
     assert result["files"][0]["reason"] == "invalid_filename"
 
 
+def test_with_a_not_a_lesson_folder_such_a_file_is_set_aside_not_flagged(
+    harness: _Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTES_NOT_LESSONS_FOLDER_ID", "not-lessons-folder")
+    plauds_name = "2026-12-08 Coaching Lesson: Connection.txt"
+    harness.folder(_drive_item("file-1", plauds_name))
+    harness.g.drive.service.files.return_value.get.return_value.execute.return_value = {
+        "parents": ["input-folder"]
+    }
+
+    result = process_transcript("file-1", run_id="msg-1")
+
+    harness.api.create_wcs_transcript.assert_not_called()
+    harness.llm.generate_json.assert_not_called()
+    harness.g.drive.move_file.assert_called_once_with(
+        "file-1", new_parent_id="not-lessons-folder"
+    )
+    assert result["skipped"] == 1
+    assert result["files"][0]["reason"] == "not_a_lesson"
+    # Named in the report, but nothing a person has to fix.
+    assert harness.severity != "WARN"
+    assert plauds_name in harness.text
+
+
+def test_a_lessons_name_is_still_processed_with_a_not_a_lesson_folder(
+    harness: _Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("NOTES_NOT_LESSONS_FOLDER_ID", "not-lessons-folder")
+    harness.folder(_drive_item("file-1", _VALID_FILENAME))
+
+    result = process_transcript("file-1", run_id="msg-1")
+
+    harness.api.create_wcs_transcript.assert_called_once()
+    harness.g.drive.move_file.assert_called_once_with(
+        "file-1", new_parent_id="processed-folder"
+    )
+    assert result["processed"] == 1
+
+
 def test_underscore_prefix_is_an_invalid_filename(harness: _Harness) -> None:
     harness.folder(_drive_item("file-1", "_2026-04-01 Kaiano > Sarah.txt"))
 

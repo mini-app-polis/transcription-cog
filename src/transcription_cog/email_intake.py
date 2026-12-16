@@ -1,0 +1,272 @@
+"""Plaud transcripts by email: SES → S3 → this → the Drive input folder.
+
+Plaud's AutoFlow emails each finished recording's transcript. SES receives
+that email on the address mini-app-polis/infra declares, stores the whole
+message in an S3 bucket under its SES message id, and then invokes this
+function with the message's metadata (an ``aws:ses`` event, not a queue
+record: :func:`transcription_cog.worker.lambda_handler` tells them apart).
+
+This writes the transcript into the WCS input folder, named
+``YYYY-MM-DD <Plaud's title>.txt``, and does nothing else. That name never
+matches the lesson convention, so the WCS flow sets the file aside in the
+not-a-lesson folder; the owner renames a lesson there and moves it back,
+and it is processed then. Nothing here decides what is a lesson.
+
+**What is accepted.** Only mail whose From is Plaud's sender and that SES
+found to pass SPF and DKIM. Anything else is logged and dropped: it is not
+a failure to retry, and nobody asked for it.
+
+**Delivered at most once into Drive.** SES invokes asynchronously, and
+Lambda retries a failed asynchronous invocation, so the same email can
+arrive here more than once. Each file is tagged with the SES message id as
+a Drive app property, and a message id already in the input, not-a-lesson
+or processed folder is not written again — whatever the file has since
+been renamed to.
+
+**Failures raise.** A failure to read the email or write to Drive raises,
+so Lambda retries the invocation; Sentry records it as it does every
+exception this cog raises.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import email
+import importlib
+import re
+from collections.abc import Iterable
+from email import policy
+from email.utils import parseaddr, parsedate_to_datetime
+from typing import Any
+
+from mini_app_polis import logger as log
+from mini_app_polis.google import GoogleAPI
+
+from .config import WcsSettings
+
+LOG = log.get_logger()
+
+#: The only sender accepted: the address Plaud's AutoFlow mail comes from.
+PLAUD_SENDER = "no-reply@plaud.ai"
+
+#: The attachment that holds the transcript. Plaud also attaches
+#: summary.txt, and the body carries an HTML summary and an image; none of
+#: those are written.
+TRANSCRIPT_ATTACHMENT = "transcript.txt"
+
+#: The Drive app property each written file carries: the SES message id.
+APP_PROPERTY = "plaud_email_id"
+
+#: AutoFlow's subject: "[Plaud-AutoFlow] MM-DD <title>". No year.
+_SUBJECT = re.compile(r"^\s*\[Plaud-AutoFlow\]\s*(?:(\d{2})-(\d{2})\s+)?(.*?)\s*$")
+
+TEXT_MIME = "text/plain"
+
+
+class IntakeConfigError(RuntimeError):
+    """A setting the email intake needs is unset."""
+
+
+def is_ses_event(event: Any) -> bool:
+    """Whether ``event`` is SES invoking this function, not a queue batch."""
+    if not isinstance(event, dict):
+        return False
+    records = event.get("Records")
+    if not isinstance(records, list) or not records:
+        return False
+    return all(
+        isinstance(r, dict) and r.get("eventSource") == "aws:ses" for r in records
+    )
+
+
+def handle_ses_event(
+    event: dict[str, Any],
+    *,
+    s3: Any = None,
+    g: GoogleAPI | None = None,
+) -> list[dict[str, Any]]:
+    """Write each accepted email's transcript to the input folder.
+
+    ``s3`` and ``g`` default to the real clients; tests pass fakes. Returns
+    one result per record. Raises when a transcript could not be read or
+    written, so the invocation is retried.
+    """
+    settings = WcsSettings()
+    bucket = settings.plaud_intake_bucket
+    input_folder = settings.notes_input_folder_id
+    if not bucket:
+        raise IntakeConfigError(
+            "Missing required environment variable: PLAUD_INTAKE_BUCKET"
+        )
+    if not input_folder:
+        raise IntakeConfigError(
+            "Missing required environment variable: NOTES_INPUT_FOLDER_ID"
+        )
+    # Every folder a file this wrote can be in by now.
+    folders = [
+        f
+        for f in (
+            input_folder,
+            settings.notes_not_lessons_folder_id,
+            settings.notes_processed_folder_id,
+        )
+        if f
+    ]
+
+    results: list[dict[str, Any]] = []
+    for record in event.get("Records", []):
+        ses = record.get("ses") or {}
+        message_id = str((ses.get("mail") or {}).get("messageId") or "")
+        refused = refusal(ses)
+        if refused:
+            LOG.warning(
+                log.with_log_prefix(
+                    log.LOG_WARNING,
+                    f"email intake: dropped message {message_id or '?'}: {refused}",
+                )
+            )
+            results.append(
+                {"message_id": message_id, "written": False, "reason": refused}
+            )
+            continue
+
+        if s3 is None:
+            s3 = importlib.import_module("boto3").client("s3")
+        if g is None:
+            g = GoogleAPI.from_env()
+        results.append(
+            _intake_one(
+                message_id,
+                s3=s3,
+                g=g,
+                bucket=bucket,
+                input_folder=input_folder,
+                folders=folders,
+            )
+        )
+    return results
+
+
+def refusal(ses: dict[str, Any]) -> str | None:
+    """Why an email is not accepted, or None when it is."""
+    mail = ses.get("mail") or {}
+    receipt = ses.get("receipt") or {}
+    if not mail.get("messageId"):
+        return "no SES message id"
+    senders = (mail.get("commonHeaders") or {}).get("from") or []
+    addresses = {parseaddr(str(s))[1].lower() for s in senders}
+    if addresses != {PLAUD_SENDER}:
+        return f"not from {PLAUD_SENDER}: {sorted(addresses)}"
+    for verdict in ("spfVerdict", "dkimVerdict"):
+        status = str((receipt.get(verdict) or {}).get("status") or "")
+        if status != "PASS":
+            return f"{verdict} is {status or 'missing'}"
+    return None
+
+
+def _intake_one(
+    message_id: str,
+    *,
+    s3: Any,
+    g: GoogleAPI,
+    bucket: str,
+    input_folder: str,
+    folders: Iterable[str],
+) -> dict[str, Any]:
+    """Write one stored email's transcript, unless an earlier delivery did."""
+    for folder in folders:
+        if g.drive.find_files_by_app_property(
+            folder, key=APP_PROPERTY, value=message_id
+        ):
+            LOG.info(
+                log.with_log_prefix(
+                    log.LOG_SUCCESS,
+                    f"email intake: message {message_id} already written; nothing to do",
+                )
+            )
+            return {
+                "message_id": message_id,
+                "written": False,
+                "reason": "already_written",
+            }
+
+    raw = s3.get_object(Bucket=bucket, Key=message_id)["Body"].read()
+    filename, content = transcript_of(raw)
+    file_id = g.drive.upload_bytes(
+        parent_id=input_folder,
+        filename=filename,
+        content=content,
+        mime_type=TEXT_MIME,
+        app_properties={APP_PROPERTY: message_id},
+    )
+    LOG.info(
+        log.with_log_prefix(
+            log.LOG_SUCCESS,
+            f"email intake: wrote {filename!r} (file_id={file_id}) from message {message_id}",
+        )
+    )
+    return {
+        "message_id": message_id,
+        "written": True,
+        "file": filename,
+        "file_id": file_id,
+    }
+
+
+def transcript_of(raw: bytes) -> tuple[str, bytes]:
+    """The file name and UTF-8 text of an AutoFlow email's transcript.
+
+    Raises ValueError when the email carries no transcript attachment.
+    """
+    message = email.message_from_bytes(raw, policy=policy.default)
+    for part in message.walk():
+        if part.is_multipart():
+            continue
+        if (part.get_filename() or "").lower() != TRANSCRIPT_ATTACHMENT:
+            continue
+        payload = part.get_payload(decode=True)
+        if not isinstance(payload, bytes):
+            continue
+        # Plaud declares no charset on its text attachments, and they are
+        # UTF-8: read them so, whatever a default would assume.
+        text = payload.decode("utf-8", errors="replace")
+        name = filename_for(str(message.get("Subject") or ""), message.get("Date"))
+        return name, text.encode("utf-8")
+    raise ValueError(f"the email has no {TRANSCRIPT_ATTACHMENT} attachment")
+
+
+def filename_for(subject: str, date_header: str | None) -> str:
+    """``YYYY-MM-DD <title>.txt`` from AutoFlow's subject and the Date header.
+
+    The subject carries the recording's month and day but no year; the year
+    is the email's, or the one before when the email was sent in January
+    about a December recording.
+    """
+    sent = _sent_date(date_header)
+    match = _SUBJECT.match(subject)
+    if match is None:
+        title = subject.strip()
+        month, day = sent.month, sent.day
+    else:
+        mm, dd, title = match.groups()
+        if mm and dd:
+            month, day = int(mm), int(dd)
+        else:
+            month, day = sent.month, sent.day
+    year = sent.year - 1 if month > sent.month else sent.year
+    try:
+        recorded = dt.date(year, month, day)
+    except ValueError:
+        recorded = sent
+    title = (title or "Plaud recording").replace("/", "-").strip()
+    return f"{recorded.isoformat()} {title}.txt"
+
+
+def _sent_date(date_header: str | None) -> dt.date:
+    """The email's date, or today's (UTC) when the header is missing or unreadable."""
+    if date_header:
+        try:
+            return parsedate_to_datetime(str(date_header)).date()
+        except (TypeError, ValueError):
+            pass
+    return dt.datetime.now(dt.UTC).date()

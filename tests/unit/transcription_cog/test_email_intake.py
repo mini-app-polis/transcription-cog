@@ -1,0 +1,314 @@
+"""Tests for email_intake.py — which emails are accepted, and what is written."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+from unittest.mock import MagicMock
+
+import pytest
+
+from transcription_cog.email_intake import (
+    APP_PROPERTY,
+    PLAUD_SENDER,
+    IntakeConfigError,
+    filename_for,
+    handle_ses_event,
+    is_ses_event,
+    refusal,
+    transcript_of,
+)
+
+FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_autoflow.eml"
+
+INPUT = "input-folder"
+NOT_LESSONS = "not-lessons-folder"
+PROCESSED = "processed-folder"
+BUCKET = "plaud-intake-bucket"
+
+
+def _ses(
+    message_id: str = "ses-message-1",
+    *,
+    sender: str = f'"PLAUD.AI" <{PLAUD_SENDER}>',
+    spf: str = "PASS",
+    dkim: str = "PASS",
+) -> dict[str, Any]:
+    """The ``ses`` object of one record SES invokes Lambda with."""
+    return {
+        "mail": {
+            "messageId": message_id,
+            "source": "bounce@usw2.ases.plaud.ai",
+            "commonHeaders": {"from": [sender], "subject": "[Plaud-AutoFlow] x"},
+        },
+        "receipt": {
+            "spfVerdict": {"status": spf},
+            "dkimVerdict": {"status": dkim},
+            "action": {"type": "Lambda", "invocationType": "Event"},
+        },
+    }
+
+
+def _event(*ses: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "Records": [
+            {"eventSource": "aws:ses", "eventVersion": "1.0", "ses": s} for s in ses
+        ]
+    }
+
+
+@pytest.fixture
+def env(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PLAUD_INTAKE_BUCKET", BUCKET)
+    monkeypatch.setenv("NOTES_INPUT_FOLDER_ID", INPUT)
+    monkeypatch.setenv("NOTES_NOT_LESSONS_FOLDER_ID", NOT_LESSONS)
+    monkeypatch.setenv("NOTES_PROCESSED_FOLDER_ID", PROCESSED)
+
+
+def _s3() -> MagicMock:
+    s3 = MagicMock()
+    s3.get_object.return_value = {"Body": MagicMock(read=lambda: FIXTURE.read_bytes())}
+    return s3
+
+
+def _drive(already_in: str | None = None) -> MagicMock:
+    g = MagicMock()
+    g.drive.find_files_by_app_property.side_effect = lambda folder, **_kw: (
+        ["existing-file"] if folder == already_in else []
+    )
+    g.drive.upload_bytes.return_value = "new-file-id"
+    return g
+
+
+# ── is_ses_event ─────────────────────────────────────────────────────────────
+
+
+def test_an_ses_invocation_is_recognised() -> None:
+    assert is_ses_event(_event(_ses()))
+
+
+@pytest.mark.parametrize(
+    "event",
+    [
+        {"Records": [{"eventSource": "aws:sqs", "body": "{}"}]},
+        {"Records": []},
+        {},
+        None,
+        "not an event",
+        {"Records": [{"eventSource": "aws:ses"}, {"eventSource": "aws:sqs"}]},
+    ],
+)
+def test_anything_else_is_not_an_ses_invocation(event: object) -> None:
+    assert not is_ses_event(event)
+
+
+# ── refusal ──────────────────────────────────────────────────────────────────
+
+
+def test_plauds_mail_that_passes_spf_and_dkim_is_accepted() -> None:
+    assert refusal(_ses()) is None
+
+
+def test_the_sender_is_compared_without_case() -> None:
+    assert refusal(_ses(sender="PLAUD <No-Reply@Plaud.AI>")) is None
+
+
+@pytest.mark.parametrize(
+    ("ses", "why"),
+    [
+        (_ses(sender="someone@example.com"), "not from"),
+        (_ses(sender="no-reply@plaud.ai.example.com"), "not from"),
+        (_ses(spf="FAIL"), "spfVerdict is FAIL"),
+        (_ses(dkim="GRAY"), "dkimVerdict is GRAY"),
+        (_ses(message_id=""), "no SES message id"),
+    ],
+)
+def test_other_mail_is_refused_with_the_reason(ses: dict[str, Any], why: str) -> None:
+    reason = refusal(ses)
+    assert reason is not None
+    assert why in reason
+
+
+def test_a_missing_verdict_is_refused() -> None:
+    ses = _ses()
+    del ses["receipt"]["dkimVerdict"]
+    assert refusal(ses) == "dkimVerdict is missing"
+
+
+def test_a_second_sender_beside_plaud_is_refused() -> None:
+    ses = _ses()
+    ses["mail"]["commonHeaders"]["from"].append("someone@example.com")
+    assert "not from" in (refusal(ses) or "")
+
+
+# ── filename_for ─────────────────────────────────────────────────────────────
+
+
+def test_the_name_is_the_full_date_and_plauds_title() -> None:
+    name = filename_for(
+        "[Plaud-AutoFlow] 12-08 Coaching Lesson: Connection",
+        "Tue, 8 Dec 2026 23:13:09 +0000",
+    )
+    assert name == "2026-12-08 Coaching Lesson: Connection.txt"
+
+
+def test_a_december_recording_emailed_in_january_is_last_years() -> None:
+    name = filename_for(
+        "[Plaud-AutoFlow] 12-31 Lesson", "Fri, 1 Jan 2027 06:00:00 +0000"
+    )
+    assert name == "2026-12-31 Lesson.txt"
+
+
+def test_a_subject_without_a_day_takes_the_emails_date() -> None:
+    name = filename_for("[Plaud-AutoFlow] Lesson", "Tue, 8 Dec 2026 23:13:09 +0000")
+    assert name == "2026-12-08 Lesson.txt"
+
+
+def test_a_subject_in_another_form_is_kept_whole() -> None:
+    name = filename_for("Your recording is ready", "Tue, 8 Dec 2026 23:13:09 +0000")
+    assert name == "2026-12-08 Your recording is ready.txt"
+
+
+def test_an_impossible_day_falls_back_to_the_emails_date() -> None:
+    name = filename_for(
+        "[Plaud-AutoFlow] 02-30 Lesson", "Tue, 3 Mar 2026 10:00:00 +0000"
+    )
+    assert name == "2026-03-03 Lesson.txt"
+
+
+def test_a_slash_in_the_title_cannot_make_a_path() -> None:
+    name = filename_for(
+        "[Plaud-AutoFlow] 12-08 A/B test", "Tue, 8 Dec 2026 23:13:09 +0000"
+    )
+    assert name == "2026-12-08 A-B test.txt"
+
+
+def test_an_empty_title_is_named_for_plaud() -> None:
+    name = filename_for("[Plaud-AutoFlow] 12-08 ", "Tue, 8 Dec 2026 23:13:09 +0000")
+    assert name == "2026-12-08 Plaud recording.txt"
+
+
+def test_an_unreadable_date_header_still_gives_a_dated_name() -> None:
+    name = filename_for("[Plaud-AutoFlow] 12-08 Lesson", "not a date")
+    assert name.endswith("-12-08 Lesson.txt")
+    assert len(name.split(" ")[0]) == len("2026-12-08")
+
+
+# ── transcript_of ────────────────────────────────────────────────────────────
+
+
+def test_the_transcript_attachment_is_read_as_utf8() -> None:
+    name, content = transcript_of(FIXTURE.read_bytes())
+
+    assert name == (
+        "2026-12-08 Coaching Lesson: West Coast Swing Connection, "
+        "Partner Choice, Rhythmic Variation.txt"
+    )
+    text = content.decode("utf-8")
+    # Plaud declares no charset; these only survive a UTF-8 read.
+    assert "stand-in transcript — written" in text
+    assert "Let’s work" in text
+    assert "Café" in text
+
+
+def test_only_the_transcript_is_taken_not_the_summary() -> None:
+    _, content = transcript_of(FIXTURE.read_bytes())
+    assert b"Action Items" not in content
+
+
+def test_an_email_without_a_transcript_is_an_error() -> None:
+    raw = FIXTURE.read_bytes().replace(
+        b'filename="transcript.txt"', b'filename="other.txt"'
+    )
+    with pytest.raises(ValueError, match="transcript.txt"):
+        transcript_of(raw)
+
+
+# ── handle_ses_event ─────────────────────────────────────────────────────────
+
+
+@pytest.mark.usefixtures("env")
+def test_an_accepted_email_is_written_to_the_input_folder_tagged_with_its_id() -> None:
+    s3, g = _s3(), _drive()
+
+    [result] = handle_ses_event(_event(_ses("ses-1")), s3=s3, g=g)
+
+    s3.get_object.assert_called_once_with(Bucket=BUCKET, Key="ses-1")
+    kwargs = g.drive.upload_bytes.call_args.kwargs
+    assert kwargs["parent_id"] == INPUT
+    assert kwargs["filename"].startswith("2026-12-08 Coaching Lesson")
+    assert kwargs["mime_type"] == "text/plain"
+    assert kwargs["app_properties"] == {APP_PROPERTY: "ses-1"}
+    assert b"stand-in transcript" in kwargs["content"]
+    assert result == {
+        "message_id": "ses-1",
+        "written": True,
+        "file": kwargs["filename"],
+        "file_id": "new-file-id",
+    }
+
+
+@pytest.mark.usefixtures("env")
+@pytest.mark.parametrize("folder", [INPUT, NOT_LESSONS, PROCESSED])
+def test_an_email_already_written_is_not_written_again(folder: str) -> None:
+    s3, g = _s3(), _drive(already_in=folder)
+
+    [result] = handle_ses_event(_event(_ses("ses-1")), s3=s3, g=g)
+
+    assert result == {
+        "message_id": "ses-1",
+        "written": False,
+        "reason": "already_written",
+    }
+    g.drive.upload_bytes.assert_not_called()
+    s3.get_object.assert_not_called()
+
+
+@pytest.mark.usefixtures("env")
+def test_a_refused_email_is_dropped_without_reading_it() -> None:
+    s3, g = _s3(), _drive()
+
+    [result] = handle_ses_event(
+        _event(_ses("ses-1", sender="someone@example.com")), s3=s3, g=g
+    )
+
+    assert result["written"] is False
+    assert "not from" in result["reason"]
+    s3.get_object.assert_not_called()
+    g.drive.upload_bytes.assert_not_called()
+
+
+@pytest.mark.usefixtures("env")
+def test_a_failed_drive_write_raises_so_the_invocation_is_retried() -> None:
+    s3, g = _s3(), _drive()
+    g.drive.upload_bytes.side_effect = RuntimeError("drive is down")
+
+    with pytest.raises(RuntimeError, match="drive is down"):
+        handle_ses_event(_event(_ses()), s3=s3, g=g)
+
+
+def test_the_bucket_is_required(env: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PLAUD_INTAKE_BUCKET")
+    with pytest.raises(IntakeConfigError, match="PLAUD_INTAKE_BUCKET"):
+        handle_ses_event(_event(_ses()), s3=_s3(), g=_drive())
+
+
+def test_the_input_folder_is_required(
+    env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("NOTES_INPUT_FOLDER_ID")
+    with pytest.raises(IntakeConfigError, match="NOTES_INPUT_FOLDER_ID"):
+        handle_ses_event(_event(_ses()), s3=_s3(), g=_drive())
+
+
+def test_without_the_other_folders_only_the_input_folder_is_checked(
+    env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("NOTES_NOT_LESSONS_FOLDER_ID")
+    monkeypatch.delenv("NOTES_PROCESSED_FOLDER_ID")
+    g = _drive()
+
+    handle_ses_event(_event(_ses()), s3=_s3(), g=g)
+
+    checked = [c.args[0] for c in g.drive.find_files_by_app_property.call_args_list]
+    assert checked == [INPUT]

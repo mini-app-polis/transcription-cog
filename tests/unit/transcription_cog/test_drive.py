@@ -10,6 +10,7 @@ from transcription_cog.drive import (
     archive_file,
     infer_source_type,
     read_transcript_text,
+    set_aside_file,
 )
 
 DOC_MIME = "application/vnd.google-apps.document"
@@ -146,3 +147,29 @@ def test_archive_file_proceeds_when_metadata_fetch_fails() -> None:
     archive_file(g, "file-1", "processed-folder-id", "test.docx")
 
     g.drive.move_file.assert_called_once()
+
+
+# ── set_aside_file ────────────────────────────────────────────────────────────
+
+
+def test_set_aside_file_moves_a_file_to_the_not_a_lesson_folder() -> None:
+    g = MagicMock()
+    g.drive.service.files.return_value.get.return_value.execute.return_value = {
+        "parents": ["input-folder-id"],
+    }
+
+    set_aside_file(g, "file-1", "not-lessons-id", "2026-12-08 Plaud title.txt")
+
+    g.drive.move_file.assert_called_once_with("file-1", new_parent_id="not-lessons-id")
+
+
+def test_set_aside_file_skips_a_file_already_set_aside() -> None:
+    """A retried run finds the file already moved, and does nothing."""
+    g = MagicMock()
+    g.drive.service.files.return_value.get.return_value.execute.return_value = {
+        "parents": ["not-lessons-id"],
+    }
+
+    set_aside_file(g, "file-1", "not-lessons-id", "2026-12-08 Plaud title.txt")
+
+    g.drive.move_file.assert_not_called()

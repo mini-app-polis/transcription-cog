@@ -471,3 +471,59 @@ def test_settings_are_logged_at_cold_start_not_per_message(
     logged.assert_not_called()
     for mode in ("wcs-transcripts", "voicenotes", "voicenotes-cleanup"):
         flows[mode].assert_called_once()
+
+
+# ── SES: an emailed Plaud transcript ─────────────────────────────────────────
+
+
+def _ses_event() -> dict:
+    return {
+        "Records": [
+            {"eventSource": "aws:ses", "eventVersion": "1.0", "ses": {"mail": {}}}
+        ]
+    }
+
+
+def test_an_ses_invocation_goes_to_the_email_intake_not_the_queue(
+    monkeypatch: pytest.MonkeyPatch, flows: dict[str, MagicMock]
+) -> None:
+    intake = MagicMock(return_value=[{"message_id": "ses-1", "written": True}])
+    monkeypatch.setattr(worker, "load_secrets", lambda **_kw: None)
+    monkeypatch.setattr(worker.email_intake, "handle_ses_event", intake)
+    event = _ses_event()
+
+    result = worker.lambda_handler(event, None)
+
+    intake.assert_called_once_with(event)
+    assert result == {"email_intake": [{"message_id": "ses-1", "written": True}]}
+    for flow in flows.values():
+        flow.assert_not_called()
+
+
+def test_an_ses_invocation_that_fails_raises_for_lambda_to_retry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(worker, "load_secrets", lambda **_kw: None)
+    monkeypatch.setattr(
+        worker.email_intake,
+        "handle_ses_event",
+        MagicMock(side_effect=RuntimeError("drive is down")),
+    )
+
+    with pytest.raises(RuntimeError, match="drive is down"):
+        worker.lambda_handler(_ses_event(), None)
+
+
+def test_an_ses_invocation_without_its_settings_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def _no_ssm(**_kw: object) -> None:
+        raise RuntimeError("ssm unreachable")
+
+    intake = MagicMock()
+    monkeypatch.setattr(worker, "load_secrets", _no_ssm)
+    monkeypatch.setattr(worker.email_intake, "handle_ses_event", intake)
+
+    with pytest.raises(RuntimeError, match="ssm unreachable"):
+        worker.lambda_handler(_ses_event(), None)
+    intake.assert_not_called()

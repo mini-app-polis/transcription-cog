@@ -14,8 +14,12 @@ Filename convention (required):
     YYYY-MM-DD [instructors] > [students or organization].ext
     YYYY-MM-DD [instructors] > [students or organization] - [Topic].ext
 
-Files that do not match the convention are skipped with a warning and
-left in the input folder for manual renaming.
+A file that does not match the convention is not a lesson: it is moved,
+unprocessed, to the not-a-lesson folder (NOTES_NOT_LESSONS_FOLDER_ID).
+Every emailed Plaud transcript lands there first, named by Plaud; the
+owner renames a lesson to the convention and moves it back to the input
+folder, which processes it. With that folder unset, such a file is left in
+the input folder and reported as an invalid filename.
 
 Steps:
     1. Find the file in the input folder. Gone means an earlier job for
@@ -61,7 +65,12 @@ from mini_app_polis.llm.errors import LLMTruncationError
 
 from ._pipeline_eval import run_report
 from .config import Config, load_config
-from .drive import archive_file, infer_source_type, read_transcript_text
+from .drive import (
+    archive_file,
+    infer_source_type,
+    read_transcript_text,
+    set_aside_file,
+)
 from .filename_parser import FilenameParseError, ParsedFilename, parse_filename
 from .prompt import PROMPT_VERSION, build_messages
 from .schema import EXTRACTION_SCHEMA
@@ -281,6 +290,17 @@ def _process_one(
     try:
         parsed = parse_filename(file_name)
     except FilenameParseError as exc:
+        if cfg.notes_not_lessons_folder_id:
+            # Expected, not a fault: anything can land in the input folder,
+            # and only a lesson's name matches the convention.
+            logger.info(
+                log.with_log_prefix(
+                    log.LOG_START,
+                    f"Not a lesson's name — setting aside {file_name!r}: {exc}",
+                )
+            )
+            set_aside_file(g, file_id, cfg.notes_not_lessons_folder_id, file_name)
+            return {"skipped": True, "reason": "not_a_lesson", "file": file_name}
         logger.warning(
             log.with_log_prefix(
                 log.LOG_WARNING,
@@ -451,7 +471,12 @@ def process_transcript(drive_file_id: str, *, run_id: str | None = None) -> dict
             )
             raise
 
-        if result.get("skipped"):
+        if result.get("reason") == "not_a_lesson":
+            # Set aside on purpose, not dropped: named but never a WARN, so
+            # the owner sees it arrive and can rename it if it is a lesson.
+            report.notice("not_a_lesson", file_name)
+            processed, skipped = 0, 1
+        elif result.get("skipped"):
             # A skip means a file was dropped, and nobody will notice unless
             # this says so.
             report.issue(str(result.get("reason") or "skipped"), file_name)
