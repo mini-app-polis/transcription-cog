@@ -218,6 +218,61 @@ def test_a_lessons_name_is_still_processed_with_a_not_a_lesson_folder(
     assert result["processed"] == 1
 
 
+def _released(harness: _Harness) -> list[tuple[str, str]]:
+    """The (mode, file) of every claim the run gave back."""
+    return [
+        (c.args[0].mode, c.args[0].drive_file_id)
+        for c in harness.api.release_transcription_claim.call_args_list
+    ]
+
+
+def test_an_archived_lesson_gives_its_claim_back(harness: _Harness) -> None:
+    """Moved out of the inbox: a copy moved back in is new work at once."""
+    harness.folder(_drive_item("file-1", _VALID_FILENAME))
+
+    process_transcript("file-1", run_id="msg-1")
+
+    assert _released(harness) == [("wcs-transcripts", "file-1")]
+
+
+def test_a_set_aside_file_gives_its_claim_back(
+    harness: _Harness, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """So renaming it and moving it back is processed on watcher's next tick."""
+    monkeypatch.setenv("NOTES_NOT_LESSONS_FOLDER_ID", "not-lessons-folder")
+    harness.folder(_drive_item("file-1", "2026-12-08 Coaching Lesson.txt"))
+    harness.g.drive.service.files.return_value.get.return_value.execute.return_value = {
+        "parents": ["input-folder"]
+    }
+
+    process_transcript("file-1", run_id="msg-1")
+
+    assert _released(harness) == [("wcs-transcripts", "file-1")]
+
+
+def test_a_file_left_in_the_inbox_keeps_its_claim(harness: _Harness) -> None:
+    """Not moved, so the claim still holds back watcher's repeats."""
+    harness.folder(_drive_item("file-1", _INVALID_FILENAME))
+
+    process_transcript("file-1", run_id="msg-1")
+
+    harness.api.release_transcription_claim.assert_not_called()
+
+
+def test_a_failed_release_is_named_and_the_run_still_succeeds(
+    harness: _Harness,
+) -> None:
+    harness.folder(_drive_item("file-1", _VALID_FILENAME))
+    harness.api.release_transcription_claim.side_effect = RuntimeError("api down")
+
+    result = process_transcript("file-1", run_id="msg-1")
+
+    assert result["processed"] == 1
+    assert harness.severity == "SUCCESS"
+    assert "claim" in harness.text.lower()
+    assert "api down" in harness.text
+
+
 def test_underscore_prefix_is_an_invalid_filename(harness: _Harness) -> None:
     harness.folder(_drive_item("file-1", "_2026-04-01 Kaiano > Sarah.txt"))
 
