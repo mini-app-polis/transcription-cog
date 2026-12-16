@@ -1,0 +1,38 @@
+Content-Type: multipart/mixed; boundary="===============0000000000000000001=="
+MIME-Version: 1.0
+To: plaud@transcripts.example.com
+Subject: =?utf-8?q?December_15=2C_2026_=E2=80=94_12-15_Coaching_Session=3A_Connection?=
+From: owner@example.com
+Date: Wed, 16 Dec 2026 16:26:55 -0500
+Message-Id: <stand-in-routine-dated-message@mail.example.com>
+
+--===============0000000000000000001==
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: quoted-printable
+
+Hi,
+
+The transcript for the December 15 coaching session is ready. The full transcript is attached as transcript.txt.
+
+Recording: 12-15 Coaching Session: Connection
+Date: December 15, 2026
+Duration: 0 hr 5 min
+
+Best regards
+
+--===============0000000000000000001==
+Content-Type: text/plain; charset="utf-8"
+MIME-Version: 1.0
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="transcript.txt"
+
+MTItMTUgQ29hY2hpbmcgU2Vzc2lvbjogQ29ubmVjdGlvbgpEYXRlOiBEZWNlbWJlciAxNSwgMjAy
+NgpEdXJhdGlvbjogMDA6MDU6MTAKClRSQU5TQ1JJUFQKPT09PT09PT09PT09PT09PT09PT09PT09
+PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09CgoKU3BlYWtlciAxICBbMDA6MDBd
+ClRoaXMgaXMgYSBzdGFuZC1pbiB0cmFuc2NyaXB0IOKAlCB3cml0dGVuIGZvciB0ZXN0cywgbm90
+IHJlY29yZGVkLgoKS2FpYW5vIExldmluZSAgWzAwOjA4XQpMZXTigJlzIHdvcmsgb24gY29ubmVj
+dGlvbiB0aHJvdWdoIHRoZSBmcmFtZS4KClNwZWFrZXIgMSAgWzAwOjE2XQpDYWbDqSBtdXNpYyBt
+YWtlcyBtZSBkYW5jZSBtb3JlIGV4dWJlcmFudGx5Lgo=
+
+--===============0000000000000000001==--
