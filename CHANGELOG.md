@@ -1,3 +1,10 @@
+# [2.29.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.28.1...v2.29.0) (2026-12-16)
+
+
+### Features
+
+* report each emailed Plaud transcript in the activity log ([7292ab2](https://github.com/mini-app-polis/transcription-cog/commit/7292ab2125c7efa6ec85044432aa89ca5c62de9a))
+
 ## [2.28.1](https://github.com/mini-app-polis/transcription-cog/compare/v2.28.0...v2.28.1) (2026-12-16)
 
 
