@@ -1,3 +1,15 @@
+# [2.30.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.29.0...v2.30.0) (2026-12-16)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.25.0 ([2df4bc4](https://github.com/mini-app-polis/transcription-cog/commit/2df4bc4098b88bf22a30bd9ac52d8e6a83a4844d))
+
+
+### Features
+
+* give back a transcript's dispatch claim after moving it out of the inbox ([79e0866](https://github.com/mini-app-polis/transcription-cog/commit/79e0866afcfe589e4633682c4a0b9514d8c2e8b4))
+
 # [2.29.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.28.1...v2.29.0) (2026-12-16)
 
 
