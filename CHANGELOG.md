@@ -1,3 +1,11 @@
+# [2.28.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.27.0...v2.28.0) (2026-12-16)
+
+
+### Features
+
+* accept Plaud Routine transcript emails from configured senders ([a235920](https://github.com/mini-app-polis/transcription-cog/commit/a235920b89c839e64c4c35e89b2af67d44cba81e))
+* accept Plaud Routine transcript emails from configured senders ([1fa73c1](https://github.com/mini-app-polis/transcription-cog/commit/1fa73c1db220f05a18785f0a65429ec30538124b))
+
 # [2.27.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.26.6...v2.27.0) (2026-12-16)
 
 
