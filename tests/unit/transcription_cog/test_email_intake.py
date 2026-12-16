@@ -12,6 +12,7 @@ from transcription_cog.email_intake import (
     APP_PROPERTY,
     PLAUD_SENDER,
     IntakeConfigError,
+    accepted_senders,
     filename_for,
     handle_ses_event,
     is_ses_event,
@@ -20,6 +21,8 @@ from transcription_cog.email_intake import (
 )
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_autoflow.eml"
+ROUTINE_FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_routine.eml"
+OWNER = "owner@example.com"
 
 INPUT = "input-folder"
 NOT_LESSONS = "not-lessons-folder"
@@ -141,7 +144,55 @@ def test_a_second_sender_beside_plaud_is_refused() -> None:
     assert "not from" in (refusal(ses) or "")
 
 
+def test_unset_senders_accept_plauds_address_only() -> None:
+    assert accepted_senders("") == frozenset({PLAUD_SENDER})
+
+
+def test_senders_are_read_comma_separated_without_case() -> None:
+    assert accepted_senders(" Owner@Example.com , no-reply@plaud.ai,") == frozenset(
+        {OWNER, PLAUD_SENDER}
+    )
+
+
+def test_a_named_sender_is_accepted() -> None:
+    ses = _ses(sender=OWNER)
+    assert refusal(ses, accepted_senders(OWNER)) is None
+
+
+def test_plaud_is_refused_once_the_senders_leave_it_out() -> None:
+    reason = refusal(_ses(), accepted_senders(OWNER))
+    assert reason is not None
+    assert "not from" in reason
+
+
+def test_a_named_sender_still_needs_dkim_to_pass() -> None:
+    reason = refusal(_ses(sender=OWNER, dkim="FAIL"), accepted_senders(OWNER))
+    assert reason == "dkimVerdict is FAIL"
+
+
 # ── filename_for ─────────────────────────────────────────────────────────────
+
+
+def test_a_routine_subject_gives_its_full_recording_date() -> None:
+    name = filename_for(
+        "Transcript — 12-15 Swing Coaching: Connection (2026-12-15)",
+        "Wed, 16 Dec 2026 14:55:26 -0600",
+    )
+    assert name == "2026-12-15 12-15 Swing Coaching: Connection.txt"
+
+
+def test_a_routine_subject_with_a_plain_dash_is_read_the_same() -> None:
+    name = filename_for(
+        "Transcript - Lesson (2026-12-15)", "Wed, 16 Dec 2026 14:55:26 -0600"
+    )
+    assert name == "2026-12-15 Lesson.txt"
+
+
+def test_an_impossible_routine_date_falls_back_to_the_emails_date() -> None:
+    name = filename_for(
+        "Transcript — Lesson (2026-13-40)", "Wed, 16 Dec 2026 14:55:26 -0600"
+    )
+    assert name == "2026-12-16 Lesson.txt"
 
 
 def test_the_name_is_the_full_date_and_plauds_title() -> None:
@@ -216,6 +267,17 @@ def test_only_the_transcript_is_taken_not_the_summary() -> None:
     assert b"Action Items" not in content
 
 
+def test_a_routines_transcript_is_read_with_its_recording_date() -> None:
+    name, content = transcript_of(ROUTINE_FIXTURE.read_bytes())
+
+    assert name == "2026-12-15 12-15 Coaching Lesson: Connection.txt"
+    text = content.decode("utf-8")
+    assert "[00:00:00] Speaker 1: This is a stand-in transcript — written" in text
+    assert "Café" in text
+    # The body's note about the attachment is not the transcript.
+    assert "Best regards" not in text
+
+
 def test_an_email_without_a_transcript_is_an_error() -> None:
     raw = FIXTURE.read_bytes().replace(
         b'filename="transcript.txt"', b'filename="other.txt"'
@@ -262,6 +324,21 @@ def test_an_email_already_written_is_not_written_again(folder: str) -> None:
     }
     g.drive.upload_bytes.assert_not_called()
     s3.get_object.assert_not_called()
+
+
+def test_a_routine_email_from_a_named_sender_is_written(
+    env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("PLAUD_INTAKE_SENDERS", OWNER)
+    s3, g = _s3(), _drive()
+    s3.get_object.return_value = {
+        "Body": MagicMock(read=lambda: ROUTINE_FIXTURE.read_bytes())
+    }
+
+    [result] = handle_ses_event(_event(_ses("ses-2", sender=OWNER)), s3=s3, g=g)
+
+    assert result["written"] is True
+    assert result["file"] == "2026-12-15 12-15 Coaching Lesson: Connection.txt"
 
 
 @pytest.mark.usefixtures("env")

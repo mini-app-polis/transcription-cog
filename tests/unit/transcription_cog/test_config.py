@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import pytest
 
-from transcription_cog.config import load_config
+from transcription_cog.config import WcsSettings, load_config
 
 
 def test_load_config_missing_required_var(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,3 +115,12 @@ def test_the_not_a_lesson_folder_is_read(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("NOTES_NOT_LESSONS_FOLDER_ID", "not-lessons")
 
     assert load_config().notes_not_lessons_folder_id == "not-lessons"
+
+
+def test_the_intake_senders_default_to_none_named(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Unset, the intake falls back to Plaud's own address."""
+    monkeypatch.delenv("PLAUD_INTAKE_SENDERS", raising=False)
+
+    assert WcsSettings().plaud_intake_senders == ""

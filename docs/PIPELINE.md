@@ -69,16 +69,21 @@ wcs.kaianolevine.com  ◄─── reads from api-kaianolevine-com /v1/wcs/notes
 
 ## Emailed Plaud transcripts
 
-Plaud's AutoFlow emails each finished recording's transcript to the address
-mini-app-polis/infra declares. SES stores the email in an S3 bucket
+A Plaud Routine emails each finished recording's transcript, through the
+owner's own mailbox, to the address mini-app-polis/infra declares. (Plaud's
+older AutoFlow sent the same thing from Plaud's address; both forms are
+read.) SES stores the email in an S3 bucket
 (PLAUD_INTAKE_BUCKET) under its SES message id and invokes this cog's
 function with an `aws:ses` event, which `worker.lambda_handler` hands to
 `email_intake.handle_ses_event` instead of the queue handling.
 
-The intake accepts mail only from `no-reply@plaud.ai` that SES found to pass
-SPF and DKIM, and writes its `transcript.txt` attachment (read as UTF-8:
-Plaud declares no charset) into the input folder as
-`YYYY-MM-DD <Plaud's title>.txt`. That is never a lesson's name, so the flow
+The intake accepts mail only from a sender named in PLAUD_INTAKE_SENDERS
+(comma-separated; unset, `no-reply@plaud.ai` only) that SES found to pass
+SPF and DKIM, and writes its `transcript.txt` attachment (always read as
+UTF-8: AutoFlow declared no charset) into the input folder as
+`YYYY-MM-DD <Plaud's title>.txt`. The date is the recording's: a Routine's
+subject (`Transcript — <title> (YYYY-MM-DD)`) ends with it, and AutoFlow's
+(`[Plaud-AutoFlow] MM-DD <title>`) gives the month and day. That is never a lesson's name, so the flow
 sets it aside in the not-a-lesson folder. To process a lesson, rename it
 there to the convention and move it back to the input folder.
 
