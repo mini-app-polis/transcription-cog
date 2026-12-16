@@ -17,7 +17,12 @@ and it is processed then. Nothing here decides what is a lesson.
 **What is accepted.** Only mail from one of the senders named in
 PLAUD_INTAKE_SENDERS (Plaud's own address when unset) that SES found to pass
 SPF and DKIM, so a From address cannot simply be claimed. Anything else is
-logged and dropped: it is not a failure to retry, and nobody asked for it.
+dropped: it is not a failure to retry, and nobody asked for it.
+
+**Reported like a flow run.** Each email gets an ``email-intake`` run
+report under its SES message id: the file written, the reason an email was
+refused, or the failure that makes SES retry. A second delivery of an email
+already written is reported quietly.
 
 **Delivered at most once into Drive.** SES invokes asynchronously, and
 Lambda retries a failed asynchronous invocation, so the same email can
@@ -45,6 +50,7 @@ from typing import Any
 from mini_app_polis import logger as log
 from mini_app_polis.google import GoogleAPI
 
+from ._pipeline_eval import run_report
 from .config import WcsSettings
 
 LOG = log.get_logger()
@@ -148,25 +154,31 @@ def handle_ses_event(
     for record in event.get("Records", []):
         ses = record.get("ses") or {}
         message_id = str((ses.get("mail") or {}).get("messageId") or "")
-        refused = refusal(ses, senders)
-        if refused:
-            LOG.warning(
-                log.with_log_prefix(
-                    log.LOG_WARNING,
-                    f"email intake: dropped message {message_id or '?'}: {refused}",
+        # One run report per email, sent however it ends: a failure is
+        # reported on its way out and still raises, so SES's invocation is
+        # retried.
+        with run_report(
+            "email-intake", notable=True, run_id=message_id or None
+        ) as report:
+            refused = refusal(ses, senders)
+            if refused:
+                LOG.warning(
+                    log.with_log_prefix(
+                        log.LOG_WARNING,
+                        f"email intake: dropped message {message_id or '?'}: {refused}",
+                    )
                 )
-            )
-            results.append(
-                {"message_id": message_id, "written": False, "reason": refused}
-            )
-            continue
+                report.notice("email_refused", refused)
+                results.append(
+                    {"message_id": message_id, "written": False, "reason": refused}
+                )
+                continue
 
-        if s3 is None:
-            s3 = importlib.import_module("boto3").client("s3")
-        if g is None:
-            g = GoogleAPI.from_env()
-        results.append(
-            _intake_one(
+            if s3 is None:
+                s3 = importlib.import_module("boto3").client("s3")
+            if g is None:
+                g = GoogleAPI.from_env()
+            result = _intake_one(
                 message_id,
                 s3=s3,
                 g=g,
@@ -174,7 +186,13 @@ def handle_ses_event(
                 input_folder=input_folder,
                 folders=folders,
             )
-        )
+            if result["written"]:
+                report.ok()
+                report.created("transcript file", result["file"])
+            else:
+                report.note("already_written", message_id)
+                report.send(notable=False)
+            results.append(result)
     return results
 
 

@@ -141,13 +141,20 @@ class _Boundary:
     s3: _FakeS3
     api: MagicMock
     llm: MagicMock
+    reports: MagicMock
 
 
 @pytest.fixture
 def boundary(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Boundary]:
     for k, v in _ENV_VARS.items():
         monkeypatch.setenv(k, v)
-    b = _Boundary(drive=_FakeDrive(), s3=_FakeS3(), api=MagicMock(), llm=MagicMock())
+    b = _Boundary(
+        drive=_FakeDrive(),
+        s3=_FakeS3(),
+        api=MagicMock(),
+        llm=MagicMock(),
+        reports=MagicMock(),
+    )
     b.api.create_wcs_transcript.return_value = SimpleNamespace(
         id="5f0c6a3e-8f4b-4d0e-9b1a-2c3d4e5f6a7b"
     )
@@ -166,7 +173,7 @@ def boundary(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Boundary]:
         patch("transcription_cog.flow.GoogleAPI") as flow_gapi,
         patch("transcription_cog.flow.KaianoApiClient") as api_client,
         patch("transcription_cog.flow.build_llm", return_value=b.llm),
-        patch("mini_app_polis.pipeline_status.post_run_finding", MagicMock()),
+        patch("mini_app_polis.pipeline_status.post_run_finding", b.reports),
     ):
         intake_gapi.from_env.return_value = google
         intake_importlib.import_module.return_value.client.return_value = b.s3
@@ -309,3 +316,18 @@ def test_mail_from_an_unnamed_sender_is_not_written(boundary: _Boundary) -> None
     worker.lambda_handler(_ses_event("ses-x", sender="someone@example.com"), None)
 
     assert boundary.drive.uploads == 0
+
+
+def test_an_emailed_transcript_shows_in_the_activity_log_twice(
+    boundary: _Boundary,
+) -> None:
+    """Once when the email is written, once when the flow sets it aside."""
+    boundary.s3.objects[(BUCKET, "ses-a")] = FIXTURE.read_bytes()
+
+    worker.lambda_handler(_ses_event("ses-a"), None)
+    [file_id] = boundary.drive.folders[INPUT]
+    worker.lambda_handler(_queue_event(file_id), None)
+
+    flows = [c.args[0] for c in boundary.reports.call_args_list]
+    assert flows == ["email-intake", "process-transcript"]
+    assert boundary.reports.call_args_list[0].kwargs["run_id"] == "ses-a"

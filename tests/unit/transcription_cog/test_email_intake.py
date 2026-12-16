@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 import pytest
 
@@ -69,6 +70,13 @@ def env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("NOTES_INPUT_FOLDER_ID", INPUT)
     monkeypatch.setenv("NOTES_NOT_LESSONS_FOLDER_ID", NOT_LESSONS)
     monkeypatch.setenv("NOTES_PROCESSED_FOLDER_ID", PROCESSED)
+
+
+@pytest.fixture(autouse=True)
+def reports() -> Iterator[MagicMock]:
+    """Every run report the intake sends, caught before it leaves."""
+    with patch("mini_app_polis.pipeline_status.post_run_finding") as post:
+        yield post
 
 
 def _s3() -> MagicMock:
@@ -437,3 +445,49 @@ def test_without_the_other_folders_only_the_input_folder_is_checked(
 
     checked = [c.args[0] for c in g.drive.find_files_by_app_property.call_args_list]
     assert checked == [INPUT]
+
+
+# ── run reports ──────────────────────────────────────────────────────────────
+
+
+@pytest.mark.usefixtures("env")
+def test_a_written_email_is_reported_with_its_file(reports: MagicMock) -> None:
+    [result] = handle_ses_event(_event(_ses("ses-1")), s3=_s3(), g=_drive())
+
+    reports.assert_called_once()
+    assert reports.call_args.args[:2] == ("email-intake", "SUCCESS")
+    assert reports.call_args.kwargs["run_id"] == "ses-1"
+    assert reports.call_args.kwargs["notable"] is True
+    assert result["file"] in reports.call_args.kwargs["text"]
+
+
+@pytest.mark.usefixtures("env")
+def test_a_refused_email_is_reported_with_the_reason(reports: MagicMock) -> None:
+    handle_ses_event(
+        _event(_ses("ses-1", sender="someone@example.com")), s3=_s3(), g=_drive()
+    )
+
+    reports.assert_called_once()
+    assert reports.call_args.kwargs["notable"] is True
+    assert "someone@example.com" in reports.call_args.kwargs["text"]
+
+
+@pytest.mark.usefixtures("env")
+def test_a_second_delivery_is_reported_quietly(reports: MagicMock) -> None:
+    handle_ses_event(_event(_ses("ses-1")), s3=_s3(), g=_drive(already_in=INPUT))
+
+    reports.assert_called_once()
+    assert reports.call_args.kwargs["notable"] is False
+
+
+@pytest.mark.usefixtures("env")
+def test_a_failed_write_is_reported_before_it_raises(reports: MagicMock) -> None:
+    g = _drive()
+    g.drive.upload_bytes.side_effect = RuntimeError("drive is down")
+
+    with pytest.raises(RuntimeError):
+        handle_ses_event(_event(_ses("ses-1")), s3=_s3(), g=g)
+
+    reports.assert_called_once()
+    assert reports.call_args.args[1] == "WARN"
+    assert "drive is down" in reports.call_args.kwargs["text"]
