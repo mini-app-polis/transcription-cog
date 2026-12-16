@@ -50,6 +50,13 @@ class WcsSettings(BaseSettings):
             "Unset: such a file is left in the input folder and reported."
         ),
     )
+    plaud_intake_senders: str = Field(
+        default="",
+        description=(
+            "The sender addresses the email intake accepts, comma-separated. "
+            "Unset: Plaud's own address only."
+        ),
+    )
     plaud_intake_bucket: str = Field(
         default="",
         description=(

@@ -1,6 +1,8 @@
 """Plaud transcripts by email: SES → S3 → this → the Drive input folder.
 
-Plaud's AutoFlow emails each finished recording's transcript. SES receives
+Plaud emails each finished recording's transcript: a Plaud Routine sends it
+through the owner's own mailbox, and the older AutoFlow sent it from Plaud's
+address. SES receives
 that email on the address mini-app-polis/infra declares, stores the whole
 message in an S3 bucket under its SES message id, and then invokes this
 function with the message's metadata (an ``aws:ses`` event, not a queue
@@ -12,9 +14,10 @@ matches the lesson convention, so the WCS flow sets the file aside in the
 not-a-lesson folder; the owner renames a lesson there and moves it back,
 and it is processed then. Nothing here decides what is a lesson.
 
-**What is accepted.** Only mail whose From is Plaud's sender and that SES
-found to pass SPF and DKIM. Anything else is logged and dropped: it is not
-a failure to retry, and nobody asked for it.
+**What is accepted.** Only mail from one of the senders named in
+PLAUD_INTAKE_SENDERS (Plaud's own address when unset) that SES found to pass
+SPF and DKIM, so a From address cannot simply be claimed. Anything else is
+logged and dropped: it is not a failure to retry, and nobody asked for it.
 
 **Delivered at most once into Drive.** SES invokes asynchronously, and
 Lambda retries a failed asynchronous invocation, so the same email can
@@ -46,7 +49,8 @@ from .config import WcsSettings
 
 LOG = log.get_logger()
 
-#: The only sender accepted: the address Plaud's AutoFlow mail comes from.
+#: The sender accepted when PLAUD_INTAKE_SENDERS is unset: the address
+#: Plaud's own mail comes from.
 PLAUD_SENDER = "no-reply@plaud.ai"
 
 #: The attachment that holds the transcript. Plaud also attaches
@@ -59,6 +63,12 @@ APP_PROPERTY = "plaud_email_id"
 
 #: AutoFlow's subject: "[Plaud-AutoFlow] MM-DD <title>". No year.
 _SUBJECT = re.compile(r"^\s*\[Plaud-AutoFlow\]\s*(?:(\d{2})-(\d{2})\s+)?(.*?)\s*$")
+
+#: A Routine's subject: "Transcript — <title> (YYYY-MM-DD)", the recording's
+#: full date last.
+_ROUTINE_SUBJECT = re.compile(
+    r"^\s*Transcript\s*[—–-]\s*(.*?)\s*\((\d{4})-(\d{2})-(\d{2})\)\s*$"
+)
 
 TEXT_MIME = "text/plain"
 
@@ -113,11 +123,13 @@ def handle_ses_event(
         if f
     ]
 
+    senders = accepted_senders(settings.plaud_intake_senders)
+
     results: list[dict[str, Any]] = []
     for record in event.get("Records", []):
         ses = record.get("ses") or {}
         message_id = str((ses.get("mail") or {}).get("messageId") or "")
-        refused = refusal(ses)
+        refused = refusal(ses, senders)
         if refused:
             LOG.warning(
                 log.with_log_prefix(
@@ -147,16 +159,27 @@ def handle_ses_event(
     return results
 
 
-def refusal(ses: dict[str, Any]) -> str | None:
+def accepted_senders(setting: str) -> frozenset[str]:
+    """The sender addresses PLAUD_INTAKE_SENDERS names, comma-separated.
+
+    Unset or empty: Plaud's own address only.
+    """
+    named = {s.strip().lower() for s in setting.split(",") if s.strip()}
+    return frozenset(named or {PLAUD_SENDER})
+
+
+def refusal(
+    ses: dict[str, Any], senders: frozenset[str] = frozenset({PLAUD_SENDER})
+) -> str | None:
     """Why an email is not accepted, or None when it is."""
     mail = ses.get("mail") or {}
     receipt = ses.get("receipt") or {}
     if not mail.get("messageId"):
         return "no SES message id"
-    senders = (mail.get("commonHeaders") or {}).get("from") or []
-    addresses = {parseaddr(str(s))[1].lower() for s in senders}
-    if addresses != {PLAUD_SENDER}:
-        return f"not from {PLAUD_SENDER}: {sorted(addresses)}"
+    from_headers = (mail.get("commonHeaders") or {}).get("from") or []
+    addresses = {parseaddr(str(s))[1].lower() for s in from_headers}
+    if len(addresses) != 1 or not addresses <= senders:
+        return f"not from an accepted sender: {sorted(addresses)}"
     for verdict in ("spfVerdict", "dkimVerdict"):
         status = str((receipt.get(verdict) or {}).get("status") or "")
         if status != "PASS":
@@ -236,13 +259,23 @@ def transcript_of(raw: bytes) -> tuple[str, bytes]:
 
 
 def filename_for(subject: str, date_header: str | None) -> str:
-    """``YYYY-MM-DD <title>.txt`` from AutoFlow's subject and the Date header.
+    """``YYYY-MM-DD <title>.txt`` from the subject and the Date header.
 
-    The subject carries the recording's month and day but no year; the year
-    is the email's, or the one before when the email was sent in January
-    about a December recording.
+    A Routine's subject ends with the recording's full date. AutoFlow's
+    carries the month and day but no year; the year is the email's, or the
+    one before when the email was sent in January about a December
+    recording. Any other subject is kept whole, dated by the email.
     """
     sent = _sent_date(date_header)
+    routine = _ROUTINE_SUBJECT.match(subject)
+    if routine is not None:
+        title, yyyy, mm, dd = routine.groups()
+        try:
+            recorded = dt.date(int(yyyy), int(mm), int(dd))
+        except ValueError:
+            recorded = sent
+        title = (title or "Plaud recording").replace("/", "-").strip()
+        return f"{recorded.isoformat()} {title}.txt"
     match = _SUBJECT.match(subject)
     if match is None:
         title = subject.strip()

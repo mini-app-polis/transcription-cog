@@ -24,6 +24,8 @@ import pytest
 from transcription_cog import worker
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_autoflow.eml"
+ROUTINE_FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_routine.eml"
+OWNER = "owner@example.com"
 
 INPUT = "input-folder"
 PROCESSED = "processed-folder"
@@ -35,6 +37,7 @@ _ENV_VARS = {
     "NOTES_PROCESSED_FOLDER_ID": PROCESSED,
     "NOTES_NOT_LESSONS_FOLDER_ID": NOT_LESSONS,
     "PLAUD_INTAKE_BUCKET": BUCKET,
+    "PLAUD_INTAKE_SENDERS": f"{OWNER},no-reply@plaud.ai",
     "KAIANO_API_BASE_URL": "http://localhost:8000",
     "LLM_PROVIDER": "anthropic",
     "ANTHROPIC_API_KEY": "test-anthropic-key",
@@ -169,7 +172,9 @@ def boundary(monkeypatch: pytest.MonkeyPatch) -> Iterator[_Boundary]:
         yield b
 
 
-def _ses_event(message_id: str) -> dict[str, Any]:
+def _ses_event(
+    message_id: str, sender: str = '"PLAUD.AI" <no-reply@plaud.ai>'
+) -> dict[str, Any]:
     """What SES invokes Lambda with after its S3 action stored the email."""
     return {
         "Records": [
@@ -183,7 +188,7 @@ def _ses_event(message_id: str) -> dict[str, Any]:
                         "messageId": message_id,
                         "destination": ["plaud@transcripts.example.com"],
                         "commonHeaders": {
-                            "from": ['"PLAUD.AI" <no-reply@plaud.ai>'],
+                            "from": [sender],
                             "to": ["plaud@transcripts.example.com"],
                             "subject": "[Plaud-AutoFlow] 12-08 Coaching Lesson",
                         },
@@ -269,3 +274,23 @@ def test_plauds_name_is_set_aside_and_a_renamed_lesson_is_processed(
 
     boundary.api.create_wcs_transcript.assert_called_once()
     assert file_id in boundary.drive.folders[PROCESSED]
+
+
+def test_a_routines_email_from_the_owner_lands_dated_by_its_recording(
+    boundary: _Boundary,
+) -> None:
+    boundary.s3.objects[(BUCKET, "ses-r")] = ROUTINE_FIXTURE.read_bytes()
+
+    worker.lambda_handler(_ses_event("ses-r", sender=OWNER), None)
+
+    [written] = boundary.drive.folders[INPUT].values()
+    assert written.name == "2026-12-15 12-15 Coaching Lesson: Connection.txt"
+    assert b"[00:00:08] Kaiano Levine:" in written.content
+
+
+def test_mail_from_an_unnamed_sender_is_not_written(boundary: _Boundary) -> None:
+    boundary.s3.objects[(BUCKET, "ses-x")] = ROUTINE_FIXTURE.read_bytes()
+
+    worker.lambda_handler(_ses_event("ses-x", sender="someone@example.com"), None)
+
+    assert boundary.drive.uploads == 0
