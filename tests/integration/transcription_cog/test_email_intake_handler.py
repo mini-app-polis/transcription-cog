@@ -25,6 +25,9 @@ from transcription_cog import worker
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_autoflow.eml"
 ROUTINE_FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_routine.eml"
+DATED_ROUTINE_FIXTURE = (
+    Path(__file__).parents[2] / "fixtures" / "plaud_routine_dated.eml"
+)
 OWNER = "owner@example.com"
 
 INPUT = "input-folder"
@@ -286,6 +289,18 @@ def test_a_routines_email_from_the_owner_lands_dated_by_its_recording(
     [written] = boundary.drive.folders[INPUT].values()
     assert written.name == "2026-12-15 12-15 Coaching Lesson: Connection.txt"
     assert b"[00:00:08] Kaiano Levine:" in written.content
+
+
+def test_a_routines_email_with_its_date_first_lands_dated_by_its_recording(
+    boundary: _Boundary,
+) -> None:
+    boundary.s3.objects[(BUCKET, "ses-d")] = DATED_ROUTINE_FIXTURE.read_bytes()
+
+    worker.lambda_handler(_ses_event("ses-d", sender=OWNER), None)
+
+    [written] = boundary.drive.folders[INPUT].values()
+    assert written.name == "2026-12-15 12-15 Coaching Session: Connection.txt"
+    assert b"Kaiano Levine  [00:08]" in written.content
 
 
 def test_mail_from_an_unnamed_sender_is_not_written(boundary: _Boundary) -> None:

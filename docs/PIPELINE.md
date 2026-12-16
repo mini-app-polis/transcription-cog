@@ -81,9 +81,12 @@ The intake accepts mail only from a sender named in PLAUD_INTAKE_SENDERS
 (comma-separated; unset, `no-reply@plaud.ai` only) that SES found to pass
 SPF and DKIM, and writes its `transcript.txt` attachment (always read as
 UTF-8: AutoFlow declared no charset) into the input folder as
-`YYYY-MM-DD <Plaud's title>.txt`. The date is the recording's: a Routine's
-subject (`Transcript — <title> (YYYY-MM-DD)`) ends with it, and AutoFlow's
-(`[Plaud-AutoFlow] MM-DD <title>`) gives the month and day. That is never a lesson's name, so the flow
+`YYYY-MM-DD <Plaud's title>.txt`. The date is the recording's. AutoFlow's
+subject (`[Plaud-AutoFlow] MM-DD <title>`) gives the month and day. A
+Routine's subject is written by Plaud's agent and its form varies, so the
+first full date anywhere in it (`2026-12-15` or `December 15, 2026`) is
+taken, and taken out of the title; with none, the email's date is used.
+That is never a lesson's name, so the flow
 sets it aside in the not-a-lesson folder. To process a lesson, rename it
 there to the convention and move it back to the input folder.
 

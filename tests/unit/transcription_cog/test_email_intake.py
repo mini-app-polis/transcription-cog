@@ -22,6 +22,9 @@ from transcription_cog.email_intake import (
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_autoflow.eml"
 ROUTINE_FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_routine.eml"
+DATED_ROUTINE_FIXTURE = (
+    Path(__file__).parents[2] / "fixtures" / "plaud_routine_dated.eml"
+)
 OWNER = "owner@example.com"
 
 INPUT = "input-folder"
@@ -195,6 +198,41 @@ def test_an_impossible_routine_date_falls_back_to_the_emails_date() -> None:
     assert name == "2026-12-16 Lesson.txt"
 
 
+def test_a_subject_that_opens_with_its_date_gives_that_date() -> None:
+    name = filename_for(
+        "December 15, 2026 — 12-15 Coaching Session: Connection",
+        "Wed, 16 Dec 2026 16:26:55 -0500",
+    )
+    assert name == "2026-12-15 12-15 Coaching Session: Connection.txt"
+
+
+def test_a_date_inside_the_subject_is_taken_out_of_the_title() -> None:
+    name = filename_for(
+        "Lesson notes — 2026-12-15 — part 2", "Wed, 16 Dec 2026 16:26:55 -0500"
+    )
+    assert name == "2026-12-15 Lesson notes part 2.txt"
+
+
+@pytest.mark.parametrize(
+    "subject",
+    ["Dec 15 2026: Lesson", "dec. 15, 2026 - Lesson", "Transcript 2026-12-15 Lesson"],
+)
+def test_other_ways_of_writing_the_date_are_read(subject: str) -> None:
+    assert filename_for(subject, "Wed, 16 Dec 2026 16:26:55 -0500") == (
+        "2026-12-15 Lesson.txt"
+    )
+
+
+def test_an_impossible_written_date_falls_back_to_the_emails_date() -> None:
+    name = filename_for("February 30, 2026 — Lesson", "Wed, 16 Dec 2026 16:26:55 -0500")
+    assert name == "2026-12-16 Lesson.txt"
+
+
+def test_a_subject_that_is_only_a_date_is_named_for_plaud() -> None:
+    name = filename_for("Transcript (2026-12-15)", "Wed, 16 Dec 2026 16:26:55 -0500")
+    assert name == "2026-12-15 Plaud recording.txt"
+
+
 def test_the_name_is_the_full_date_and_plauds_title() -> None:
     name = filename_for(
         "[Plaud-AutoFlow] 12-08 Coaching Lesson: Connection",
@@ -275,6 +313,16 @@ def test_a_routines_transcript_is_read_with_its_recording_date() -> None:
     assert "[00:00:00] Speaker 1: This is a stand-in transcript — written" in text
     assert "Café" in text
     # The body's note about the attachment is not the transcript.
+    assert "Best regards" not in text
+
+
+def test_a_routines_transcript_with_its_date_first_is_read() -> None:
+    name, content = transcript_of(DATED_ROUTINE_FIXTURE.read_bytes())
+
+    assert name == "2026-12-15 12-15 Coaching Session: Connection.txt"
+    text = content.decode("utf-8")
+    assert "Kaiano Levine  [00:08]\nLet’s work on connection" in text
+    assert "Café" in text
     assert "Best regards" not in text
 
 

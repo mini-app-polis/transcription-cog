@@ -64,11 +64,30 @@ APP_PROPERTY = "plaud_email_id"
 #: AutoFlow's subject: "[Plaud-AutoFlow] MM-DD <title>". No year.
 _SUBJECT = re.compile(r"^\s*\[Plaud-AutoFlow\]\s*(?:(\d{2})-(\d{2})\s+)?(.*?)\s*$")
 
-#: A Routine's subject: "Transcript — <title> (YYYY-MM-DD)", the recording's
-#: full date last.
-_ROUTINE_SUBJECT = re.compile(
-    r"^\s*Transcript\s*[—–-]\s*(.*?)\s*\((\d{4})-(\d{2})-(\d{2})\)\s*$"
+_MONTHS = (
+    "january", "february", "march", "april", "may", "june",
+    "july", "august", "september", "october", "november", "december",
+)  # fmt: skip
+
+#: A full date anywhere in a subject: ``2026-12-15`` or ``December 15, 2026``
+#: (or ``Dec 15 2026``), with any brackets around it. A Routine's email is
+#: written by Plaud's agent, so where the date sits in the subject varies.
+_FULL_DATE = re.compile(
+    r"\(?\s*(?:"
+    r"\b(?P<y>\d{4})-(?P<m>\d{2})-(?P<d>\d{2})\b"
+    r"|\b(?P<month>(?:"
+    + "|".join(m[:3] + "(?:" + m[3:] + ")?" for m in _MONTHS)
+    + r"))"
+    r"\.?\s+(?P<day>\d{1,2}),?\s+(?P<year>\d{4})\b"
+    r")\s*\)?",
+    re.IGNORECASE,
 )
+
+#: The label a Routine may put before the title, as in "Transcript — <title>".
+_ROUTINE_LABEL = re.compile(r"^Transcript\b", re.IGNORECASE)
+
+#: What separates a date or label from the title around it.
+_SEPARATORS = " \t—–-:|,"
 
 TEXT_MIME = "text/plain"
 
@@ -261,37 +280,62 @@ def transcript_of(raw: bytes) -> tuple[str, bytes]:
 def filename_for(subject: str, date_header: str | None) -> str:
     """``YYYY-MM-DD <title>.txt`` from the subject and the Date header.
 
-    A Routine's subject ends with the recording's full date. AutoFlow's
-    carries the month and day but no year; the year is the email's, or the
-    one before when the email was sent in January about a December
-    recording. Any other subject is kept whole, dated by the email.
+    AutoFlow's subject carries the month and day but no year; the year is
+    the email's, or the one before when the email was sent in January about
+    a December recording. Any other subject is dated by the first full date
+    in it, which is taken out of the title, or else by the email.
     """
     sent = _sent_date(date_header)
-    routine = _ROUTINE_SUBJECT.match(subject)
-    if routine is not None:
-        title, yyyy, mm, dd = routine.groups()
-        try:
-            recorded = dt.date(int(yyyy), int(mm), int(dd))
-        except ValueError:
-            recorded = sent
-        title = (title or "Plaud recording").replace("/", "-").strip()
-        return f"{recorded.isoformat()} {title}.txt"
     match = _SUBJECT.match(subject)
     if match is None:
-        title = subject.strip()
-        month, day = sent.month, sent.day
+        recorded, title = _dated_title(subject)
+        return _name(recorded or sent, title)
+    mm, dd, title = match.groups()
+    if mm and dd:
+        month, day = int(mm), int(dd)
     else:
-        mm, dd, title = match.groups()
-        if mm and dd:
-            month, day = int(mm), int(dd)
-        else:
-            month, day = sent.month, sent.day
+        month, day = sent.month, sent.day
     year = sent.year - 1 if month > sent.month else sent.year
     try:
         recorded = dt.date(year, month, day)
     except ValueError:
         recorded = sent
-    title = (title or "Plaud recording").replace("/", "-").strip()
+    return _name(recorded, title)
+
+
+def _dated_title(subject: str) -> tuple[dt.date | None, str]:
+    """The first full date in a subject, and the subject without it.
+
+    The date is None when the subject has none, or names one that does not
+    exist. A leading "Transcript" label is dropped from the title.
+    """
+    found = _FULL_DATE.search(subject)
+    if found is None:
+        title = subject
+        recorded = None
+    else:
+        before = subject[: found.start()].strip(_SEPARATORS)
+        after = subject[found.end() :].strip(_SEPARATORS)
+        title = " ".join(part for part in (before, after) if part)
+        recorded = _date_of(found)
+    title = _ROUTINE_LABEL.sub("", title.strip()).strip(_SEPARATORS)
+    return recorded, title
+
+
+def _date_of(found: re.Match[str]) -> dt.date | None:
+    """The date a ``_FULL_DATE`` match names, or None when it does not exist."""
+    try:
+        if found["y"]:
+            return dt.date(int(found["y"]), int(found["m"]), int(found["d"]))
+        month = [m[:3] for m in _MONTHS].index(found["month"][:3].lower()) + 1
+        return dt.date(int(found["year"]), month, int(found["day"]))
+    except ValueError:
+        return None
+
+
+def _name(recorded: dt.date, title: str | None) -> str:
+    """The file name for a recording's date and title."""
+    title = (title or "").replace("/", "-").strip() or "Plaud recording"
     return f"{recorded.isoformat()} {title}.txt"
 
 
