@@ -48,6 +48,7 @@ from email.utils import parseaddr, parsedate_to_datetime
 from typing import Any
 
 from mini_app_polis import logger as log
+from mini_app_polis.environment import is_production
 from mini_app_polis.google import GoogleAPI
 
 from ._pipeline_eval import run_report
@@ -194,6 +195,58 @@ def handle_ses_event(
                 report.send(notable=False)
             results.append(result)
     return results
+
+
+#: The key of the event that asks the development function to trash what the
+#: release check wrote, and the prefix every such message id carries.
+RELEASE_CHECK_CLEANUP = "trash_release_check_transcript"
+RELEASE_CHECK_PREFIX = "release-check-"
+
+
+def is_release_check_cleanup(event: Any) -> bool:
+    """Whether ``event`` asks to trash a release check's transcript."""
+    return isinstance(event, dict) and RELEASE_CHECK_CLEANUP in event
+
+
+def trash_release_check_transcript(
+    message_id: str, *, g: GoogleAPI | None = None
+) -> list[str]:
+    """Trash every file the release check's email ``message_id`` wrote.
+
+    The pipeline's release check writes one transcript through the intake in
+    development and asks for it to be trashed once it has checked it. Only in
+    development, and only for a release check's own message id, so nothing
+    else can be removed this way. Returns the trashed file ids.
+    """
+    if is_production():
+        raise IntakeConfigError(
+            "A release check's transcript is trashed only in development."
+        )
+    if not message_id.startswith(RELEASE_CHECK_PREFIX):
+        raise IntakeConfigError(
+            f"{message_id!r} is not a release check's message id ({RELEASE_CHECK_PREFIX}…)."
+        )
+    settings = WcsSettings()
+    folders = [
+        f
+        for f in (
+            settings.notes_input_folder_id,
+            settings.notes_not_lessons_folder_id,
+            settings.notes_processed_folder_id,
+        )
+        if f
+    ]
+    if g is None:
+        g = GoogleAPI.from_env()
+    trashed: list[str] = []
+    for folder in dict.fromkeys(folders):
+        for file_id in g.drive.find_files_by_app_property(
+            folder, key=APP_PROPERTY, value=message_id
+        ):
+            if file_id not in trashed:
+                g.drive.trash_file(file_id)
+                trashed.append(file_id)
+    return trashed
 
 
 def accepted_senders(setting: str) -> frozenset[str]:

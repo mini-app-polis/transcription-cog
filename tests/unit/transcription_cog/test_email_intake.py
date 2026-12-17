@@ -19,6 +19,7 @@ from transcription_cog.email_intake import (
     is_ses_event,
     refusal,
     transcript_of,
+    trash_release_check_transcript,
 )
 
 FIXTURE = Path(__file__).parents[2] / "fixtures" / "plaud_autoflow.eml"
@@ -491,3 +492,53 @@ def test_a_failed_write_is_reported_before_it_raises(reports: MagicMock) -> None
     reports.assert_called_once()
     assert reports.call_args.args[1] == "WARN"
     assert "drive is down" in reports.call_args.kwargs["text"]
+
+
+# ── trash_release_check_transcript ───────────────────────────────────────────
+
+
+def _found(files: dict[str, list[str]]) -> MagicMock:
+    g = MagicMock()
+    g.drive.find_files_by_app_property.side_effect = lambda folder, **_kw: files.get(
+        folder, []
+    )
+    return g
+
+
+def test_a_release_check_transcript_is_trashed_wherever_it_is(
+    env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    g = _found({INPUT: ["file-a"], NOT_LESSONS: ["file-b"]})
+
+    trashed = trash_release_check_transcript("release-check-1", g=g)
+
+    assert trashed == ["file-a", "file-b"]
+    assert [c.args[0] for c in g.drive.trash_file.call_args_list] == [
+        "file-a",
+        "file-b",
+    ]
+    for call in g.drive.find_files_by_app_property.call_args_list:
+        assert call.kwargs == {"key": APP_PROPERTY, "value": "release-check-1"}
+
+
+def test_nothing_is_trashed_in_production(
+    env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    g = _found({INPUT: ["file-a"]})
+
+    with pytest.raises(IntakeConfigError, match="only in development"):
+        trash_release_check_transcript("release-check-1", g=g)
+    g.drive.trash_file.assert_not_called()
+
+
+def test_only_a_release_checks_own_message_is_trashed(
+    env: None, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    g = _found({INPUT: ["real-transcript"]})
+
+    with pytest.raises(IntakeConfigError, match="not a release check"):
+        trash_release_check_transcript("0100018f-real-ses-id", g=g)
+    g.drive.trash_file.assert_not_called()

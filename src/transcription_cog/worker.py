@@ -256,6 +256,13 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     # An emailed Plaud transcript, not a queue batch: SES invokes
     # asynchronously, so this returns nothing it reads, and a failure
     # raises for Lambda to retry the invocation.
+    # The release check's cleanup in development: trash the transcript its
+    # stand-in email wrote. Refused in production.
+    if email_intake.is_release_check_cleanup(event):
+        load_secrets(refresh=True)
+        message_id = str(event[email_intake.RELEASE_CHECK_CLEANUP])
+        return {"trashed": email_intake.trash_release_check_transcript(message_id)}
+
     if email_intake.is_ses_event(event):
         load_secrets(refresh=True)
         results = email_intake.handle_ses_event(event)
