@@ -1,3 +1,15 @@
+# [2.32.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.31.0...v2.32.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.26.0 ([72faad4](https://github.com/mini-app-polis/transcription-cog/commit/72faad45482983fe2abe097d1b1de83075573d40))
+
+
+### Features
+
+* **release-check:** write an emailed Plaud transcript through the development function, then trash it ([4877c3b](https://github.com/mini-app-polis/transcription-cog/commit/4877c3be974b01fcfde54032a6668bb1045d04a6))
+
 # [2.31.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.30.0...v2.31.0) (2026-12-17)
 
 
