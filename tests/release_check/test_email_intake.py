@@ -13,8 +13,10 @@ and writes its transcript to the development notes input folder. No model is
 called: classifying the transcript is the transcription flow's job, not the
 intake's. Refusals and failures stay in the mocked unit tests.
 
-Each run writes one small transcript to the development input folder, under
-its own message id. The development bucket expires the email after a day.
+Once checked, the transcript is trashed: the development function is asked
+to trash what that message id wrote (it refuses outside development, and
+for any id that is not a release check's), so nothing is left behind. The
+development bucket expires the email after a day.
 """
 
 from __future__ import annotations
@@ -75,7 +77,8 @@ def test_an_emailed_transcript_is_written_to_the_input_folder() -> None:
     boto3.client("s3", region_name=region).put_object(
         Bucket=bucket, Key=message_id, Body=EMAIL.read_bytes()
     )
-    response = boto3.client("lambda", region_name=region).invoke(
+    lambda_client = boto3.client("lambda", region_name=region)
+    response = lambda_client.invoke(
         FunctionName=FUNCTION,
         InvocationType="RequestResponse",
         LogType="Tail",
@@ -90,3 +93,12 @@ def test_an_emailed_transcript_is_written_to_the_input_folder() -> None:
     assert isinstance(results, list) and len(results) == 1, f"{payload}\n{log}"
     assert results[0].get("message_id") == message_id, f"{payload}\n{log}"
     assert results[0].get("written") is True, f"{payload}\n{log}"
+
+    cleanup = lambda_client.invoke(
+        FunctionName=FUNCTION,
+        InvocationType="RequestResponse",
+        Payload=json.dumps({"trash_release_check_transcript": message_id}).encode(),
+    )
+    trashed = json.loads(cleanup["Payload"].read() or b"{}")
+    assert "FunctionError" not in cleanup, trashed
+    assert len(trashed.get("trashed") or []) == 1, trashed

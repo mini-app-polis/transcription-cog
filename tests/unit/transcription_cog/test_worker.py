@@ -527,3 +527,23 @@ def test_an_ses_invocation_without_its_settings_raises(
     with pytest.raises(RuntimeError, match="ssm unreachable"):
         worker.lambda_handler(_ses_event(), None)
     intake.assert_not_called()
+
+
+# ── The release check's cleanup ──────────────────────────────────────────────
+
+
+def test_a_release_check_cleanup_trashes_its_transcript_and_runs_no_flow(
+    monkeypatch: pytest.MonkeyPatch, flows: dict[str, MagicMock]
+) -> None:
+    trash = MagicMock(return_value=["file-a"])
+    monkeypatch.setattr(worker, "load_secrets", lambda **_kw: None)
+    monkeypatch.setattr(worker.email_intake, "trash_release_check_transcript", trash)
+
+    result = worker.lambda_handler(
+        {"trash_release_check_transcript": "release-check-1"}, None
+    )
+
+    trash.assert_called_once_with("release-check-1")
+    assert result == {"trashed": ["file-a"]}
+    for flow in flows.values():
+        flow.assert_not_called()
