@@ -1,3 +1,15 @@
+# [2.31.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.30.0...v2.31.0) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ci:** run the release check without the coverage floor ([69b98d0](https://github.com/mini-app-polis/transcription-cog/commit/69b98d0a77dedc79f03006e0b5993426a29ba720))
+
+
+### Features
+
+* **ci:** deploy to the development function and smoke-check it in a release check ([88e33b5](https://github.com/mini-app-polis/transcription-cog/commit/88e33b5396d807188a5fd2a13a517a69eed3c2cc))
+
 # [2.30.0](https://github.com/mini-app-polis/transcription-cog/compare/v2.29.0...v2.30.0) (2026-12-16)
 
 
