@@ -57,6 +57,26 @@ exemptions:
       ``max_tokens``, a retry-wait cap and token usage; at that point the
       extraction call moves onto it and this exemption narrows to Whisper.
 
+  - rule: PIPE-015
+    reason: >
+      SES invokes the Lambda directly with an emailed Plaud transcript
+      (``email_intake.py``, routed by ``worker.lambda_handler``) instead of
+      going through watcher-cog -> api-kaianolevine-com -> SQS. This is
+      deliberate. The trigger is an inbound email, not a file landing in a
+      watched Drive folder, so watcher-cog has nothing to watch and the API
+      has nothing to enqueue. The intake also does only one thing: it writes
+      the transcript into NOTES_INPUT_FOLDER_ID. The canonical chain then
+      picks the file up from there and processes it, so no transcription
+      work bypasses the queue. Queue-backed retry is replaced by these:
+      SES stores the whole message in S3 under its message id before
+      invoking, so the source is never lost and can be re-invoked; a
+      failure raises, so Lambda's asynchronous-invocation retries rerun it;
+      writes are idempotent by SES message id (a Drive app property checked
+      across the input, not-a-lesson and processed folders), so a retry or
+      second delivery is never written twice; and every email gets an
+      email-intake run report, with failures also going to Sentry. Revisit
+      if the intake grows beyond writing one file into the input folder.
+
   # NB: voicenotes-cog also held a CD-010 (Healthchecks.io ping) exemption.
   # It does not apply here. On Lambda, CD-010's liveness layer is the
   # dead-letter-queue alarm with an action, declared in mini-app-polis/infra
