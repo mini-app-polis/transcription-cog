@@ -1,3 +1,9 @@
+## [2.32.4](https://github.com/mini-app-polis/transcription-cog/compare/v2.32.3...v2.32.4) (2026-12-21)
+
+### Bug Fixes
+
+* **deps:** bump miniapppolis-common-utils to 9.31.2 ([cf8318b](https://github.com/mini-app-polis/transcription-cog/commit/cf8318ba5340d81586d2230ea52f0a9c322ea3ba))
+
 ## [2.32.3](https://github.com/mini-app-polis/transcription-cog/compare/v2.32.2...v2.32.3) (2026-12-21)
 
 ### Bug Fixes
