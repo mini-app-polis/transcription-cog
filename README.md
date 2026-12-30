@@ -58,7 +58,8 @@ See [docs/PIPELINE.md](docs/PIPELINE.md) for the full ecosystem flow diagram.
 
 Secrets come from this repo's own Doppler `dev` config through the
 [Doppler CLI](https://docs.doppler.com/docs/install-cli) — nothing reads a
-`.env` file, and local runs never use `prd`.
+`.env` file, and local runs never use `prd` — the one exception is the paid
+hidden-instruction check below, which reads a single key from it.
 
 ```bash
 brew install gnupg dopplerhq/cli/doppler   # once per machine
@@ -99,6 +100,21 @@ doppler run -- uv run python -c "from transcription_cog.voicenotes.flows.ingest 
 
 Run reports are posted only in production, so a local run logs its report
 rather than sending it.
+
+### Check that a hidden instruction is not followed
+
+`scripts/check_hidden_instruction.py` sends one invented lesson, with an
+instruction to the model hidden in it, through the real prompt and model. It
+passes when the teaching is extracted and the instruction is not followed. It
+stores nothing. `--run` makes one paid model call; `--dry-run` makes none and
+prints the estimated cost. No test or CI job makes the paid call. The model key is
+only in the vault's `prd` config, so the paid run reads that one value.
+
+```bash
+uv run python scripts/check_hidden_instruction.py --dry-run
+ANTHROPIC_API_KEY="$(doppler secrets get ANTHROPIC_API_KEY --plain -p mini-app-polis-secrets -c prd)" \
+  uv run python scripts/check_hidden_instruction.py --run
+```
 
 ---
 
@@ -167,6 +183,7 @@ src/transcription_cog/
   config.py         pydantic-settings WcsSettings and typed Config (WCS pipeline)
   schema.py         LLM JSON schema for structured notes output
   prompt.py         LLM system + user message builder
+  source_text.py    marks transcript text as data in both prompts
   drive.py          Google Drive read, archive and set-aside helpers (WCS pipeline)
   email_intake.py   emailed Plaud transcripts: SES → S3 → the input folder
   flow.py           process_transcript — one WCS transcript file
@@ -179,6 +196,9 @@ src/transcription_cog/
     models/         ExtractedTask
     prompts/        extract.md (Claude extraction prompt)
     tasks/          download, transcribe, extract, request_task, archive, emit_evaluation
+
+scripts/
+  check_hidden_instruction.py  opt-in paid check of the lesson prompt
 
 tests/
   conftest.py                env bootstrap

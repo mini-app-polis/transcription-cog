@@ -137,7 +137,7 @@ def test_task_store_source_uses_topic_as_title() -> None:
     assert payload.session_type == "private_lesson"
     assert payload.extractor_model == "claude-sonnet-4-6"
     assert payload.extractor_provider == "anthropic"
-    assert payload.prompt_version == "2.4.0"
+    assert payload.prompt_version == "2.5.0"
     assert payload.raw_output.model_dump(exclude_unset=True) == {"summary": "A lesson"}
 
 
@@ -164,6 +164,32 @@ def test_task_store_source_falls_back_to_extraction_title() -> None:
 
     payload = api.create_wcs_source.call_args[0][0]
     assert payload.title == "Extracted Title"
+
+
+def test_an_obeyed_instruction_cannot_change_who_or_who_can_see() -> None:
+    """The model's answer does not set the instructor, students or visibility."""
+    api = MagicMock()
+    api.create_wcs_source.return_value = MagicMock(id="src-1")
+
+    task_store_source(
+        api,
+        transcript_id=TRANSCRIPT_ID,
+        extraction={
+            "summary": "A lesson",
+            "visibility": "public",
+            "is_default_visible": True,
+            "instructors_raw": ["Zed Quillfeather"],
+            "students_raw": [],
+        },
+        parsed=_parsed(),
+        cfg=_cfg(),
+    )
+
+    payload = api.create_wcs_source.call_args[0][0]
+    assert payload.visibility == "private"
+    assert payload.is_default_visible is False
+    assert payload.instructors_raw == _parsed().instructors
+    assert payload.students_raw == _parsed().students
 
 
 # ── task_archive_file ─────────────────────────────────────────────────────────

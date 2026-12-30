@@ -27,6 +27,7 @@ from typing import Any
 from anthropic import Anthropic
 from pydantic import ValidationError
 
+from transcription_cog.source_text import as_source_text
 from transcription_cog.voicenotes._shared import get_logger
 from transcription_cog.voicenotes.config import settings
 from transcription_cog.voicenotes.models.extracted_task import ExtractedTask
@@ -130,7 +131,7 @@ class ClaudeClient:
         """
         prompt = self._prompt_template.format(
             today=today.isoformat(),
-            transcript=transcript,
+            transcript=as_source_text(transcript),
         )
 
         _logger.info(
