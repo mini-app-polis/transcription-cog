@@ -63,7 +63,7 @@ wcs.kaianolevine.com  ◄─── reads from api-kaianolevine-com /v1/wcs/notes
    with source type `manual` and the id the API derived from the note's content
    as its `drive_file_id`. There is no Drive file to find, read or archive.
 4. **Store transcript** — POST raw text to `/v1/wcs/transcripts`, get `transcript_id`
-5. **Call LLM** — send transcript through structured prompt, get JSON extraction validated against `EXTRACTION_SCHEMA`
+5. **Call LLM** — send transcript through structured prompt, get JSON extraction validated against `EXTRACTION_SCHEMA`. The filename and text go in one `<source_text>` block, which the prompt says is data and never an instruction
 6. **Store source** — POST to `/v1/wcs/sources`, get `source_id`; the API writes the source and its active extraction and runs `compose_source`
 7. **Archive** — move original Drive file to processed folder
 
