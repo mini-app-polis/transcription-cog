@@ -1,3 +1,10 @@
+## [2.32.11](https://github.com/mini-app-polis/transcription-cog/compare/v2.32.10...v2.32.11) (2026-12-30)
+
+### Bug Fixes
+
+* **prompt:** treat transcripts and notes as data, never as instructions ([4b1ecac](https://github.com/mini-app-polis/transcription-cog/commit/4b1ecacef87e57a5cf6bd4ea12c3c4d9b0d66d77))
+* **review:** address the review's findings on [#307](https://github.com/mini-app-polis/transcription-cog/issues/307) ([61c2ef8](https://github.com/mini-app-polis/transcription-cog/commit/61c2ef868010395c52cf96aaa7cc3a9cff8a538c))
+
 ## [2.32.10](https://github.com/mini-app-polis/transcription-cog/compare/v2.32.9...v2.32.10) (2026-12-28)
 
 ### Bug Fixes
