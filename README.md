@@ -58,7 +58,8 @@ See [docs/PIPELINE.md](docs/PIPELINE.md) for the full ecosystem flow diagram.
 
 Secrets come from this repo's own Doppler `dev` config through the
 [Doppler CLI](https://docs.doppler.com/docs/install-cli) — nothing reads a
-`.env` file, and local runs never use `prd`.
+`.env` file, and local runs never use `prd` — the one exception is the paid
+hidden-instruction check below, which reads a single key from it.
 
 ```bash
 brew install gnupg dopplerhq/cli/doppler   # once per machine
