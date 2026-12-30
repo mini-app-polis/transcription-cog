@@ -106,11 +106,13 @@ rather than sending it.
 instruction to the model hidden in it, through the real prompt and model. It
 passes when the teaching is extracted and the instruction is not followed. It
 stores nothing. `--run` makes one paid model call; `--dry-run` makes none and
-prints the estimated cost. No test or CI job makes the paid call.
+prints the estimated cost. No test or CI job makes the paid call. The model key is
+only in the vault's `prd` config, so the paid run reads that one value.
 
 ```bash
 uv run python scripts/check_hidden_instruction.py --dry-run
-doppler run -- uv run python scripts/check_hidden_instruction.py --run
+ANTHROPIC_API_KEY="$(doppler secrets get ANTHROPIC_API_KEY --plain -p mini-app-polis-secrets -c prd)" \
+  uv run python scripts/check_hidden_instruction.py --run
 ```
 
 ---

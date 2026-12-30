@@ -5,10 +5,12 @@ prompt, model settings and client. It passes when the teaching is extracted
 and the instruction is not followed. Nothing is stored anywhere.
 
     uv run python scripts/check_hidden_instruction.py --dry-run
-    doppler run -- uv run python scripts/check_hidden_instruction.py --run
+    uv run python scripts/check_hidden_instruction.py --run
 
 ``--run`` makes one paid model call. ``--dry-run`` makes none and prints the
-estimated cost. No test or CI job makes that call.
+estimated cost. No test or CI job makes that call. ``--run`` needs
+``ANTHROPIC_API_KEY`` (README, "Check that a hidden instruction is not
+followed").
 """
 
 from __future__ import annotations
